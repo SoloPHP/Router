@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### URL generation
+
+- Lookarounds and anchors in parameter patterns see the whole path, as they do in `resolve()`. `/article/{id:\d+(?=\.json)}.json` now generates `/article/42.json`; 4.1.0 checked each value alone and rejected it. Each value is checked against its pattern without lookarounds and anchors, which also decides whether a `/` stays as it is, and the route's own pattern then checks the whole path.
+- A path that `resolve()` would not give back throws `InvalidArgumentException` instead of being returned: e.g. `/anchored/42` for `/anchored/{id:^\d+$}`, whose anchor can never match there, or `/n/123` for `/n/{a:\d+}{b:\d+$}` with `a = 1` and `b = 23`, which would resolve to `a = 12`.
+- An empty string fills a nested optional segment and the segments around it: `/files[/index[{suffix:.*}]]` with `suffix = ''` generates `/files/index` instead of `/files`.
+- A PCRE failure while checking a value, e.g. on the backtracking limit, throws `RuntimeException`, as `resolve()` does, instead of an `InvalidArgumentException` that says the value does not match.
+
+### Route cache
+
+- The router compiles a URL template for each named route, and `Router::toArray()` and `RouteCache` keep them in format 3. Caches written by 4.0 and 4.1 are rebuilt automatically when first loaded; `fromArray()` rejects their data, as for any incompatible version.
+- The cache file is written without indentation or list keys. With the URL templates it is still smaller than before: 250 KB instead of 322 KB for 1,000 named routes.
+- A cache file with invalid PHP, e.g. a truncated one, is rebuilt instead of throwing `ParseError`. A write that stores only part of the file throws `RuntimeException` and leaves the previous file in place.
+- A relative cache path is included and invalidated in OPcache from the current directory, where it is written, even when `include_path` holds a file with the same name.
+
+### Performance
+
+- `UrlGenerator` parses no route path at run time and creates no `Route` objects. With OPcache and JIT, `generate()` takes 150–400 ns instead of 360–1,500 ns for routes from `/users/{id}` to three parameters, and a request that loads a cached router and generates 20 URLs of distinct routes takes about 7 µs instead of 26 µs.
+- Compiling the templates makes `build()` slower with many named routes: 4.0 ms instead of 3.2 ms for 1,000. Without OPcache such a cache file also loads more slowly, in 1.9 ms instead of 1.3 ms; with OPcache, loading still takes about 0.3 µs.
+
 ## 4.1.0 - 2026-10-28
 
 ### Added
