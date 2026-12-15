@@ -35,7 +35,7 @@ $urls->generate('tasks.show', ['id' => 'abc']);         // Throws: must match '\
 
 A `/` stays as it is only where the pattern accepts it, as in `{path:.+}`; elsewhere it is encoded as `%2F`. `resolve()` returns parameters as they appear in the path, so decode them with `rawurldecode()` to get the values back.
 
-Lookarounds and anchors see the surrounding path, just as they do in `resolve()`. For example, in `/article/{id:\d+(?=\.json)}.json`, the lookahead can see the `.json` suffix. The value for `id` is just the digits.
+Lookarounds and anchors see the surrounding path, just as they do in `resolve()`. For example, in `/article/{id:\d+(?=\.json)}.json`, the lookahead can see the `.json` suffix. The value for `id` is just the digits. Each value is first checked against its pattern without lookarounds and anchors, which also decides whether a `/` stays as it is. The route's own pattern then checks the whole path and must give every value back.
 
 ## Optional segments
 
@@ -81,7 +81,7 @@ The generator does not check which route a path reaches. If a static route or an
 
 ## Cached routers
 
-The generator reads route paths, which [RouteCache](/features/caching) and `Router::toArray()` keep, so it works the same with a router loaded from a cache:
+The router compiles a URL template for each named route when it is built. [RouteCache](/features/caching) and `Router::toArray()` keep the templates, so the generator works the same with a router loaded from a cache and parses no route path at run time:
 
 ```php
 use Solo\Router\RouteCache;

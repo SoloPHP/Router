@@ -8,7 +8,7 @@ use Solo\Router\UrlGenerator;
 $urls = new UrlGenerator($router);
 ```
 
-It works with any router, including one restored by [RouteCache](/api/route-cache) or `Router::fromArray()`.
+It works with any router, including one restored by [RouteCache](/api/route-cache) or `Router::fromArray()`. It fills in the URL templates that the router compiles for its named routes, so it parses no route path at run time.
 
 ## generate()
 
@@ -33,4 +33,4 @@ Returns the path of the route with its parameters filled in, followed by `?` and
 - an optional segment `[...]` is generated only if a parameter in it has a value, and its other parameters are then required;
 - a path left empty, e.g. by `[/]` without a value for an optional prefix, becomes `/`.
 
-Throws `InvalidArgumentException` if no route has the name, if a parameter is missing, unknown, or does not match its pattern, or if the path contains a raw regex group `(...)`.
+Throws `InvalidArgumentException` if no route has the name, if a parameter is missing, unknown, or does not match its pattern, or if the path contains a raw regex group `(...)`. Throws `RuntimeException` if PCRE fails while checking a value, e.g. on the backtracking limit, as `resolve()` does.

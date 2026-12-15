@@ -5,23 +5,21 @@ declare(strict_types=1);
 namespace Solo\Router;
 
 use InvalidArgumentException;
-use Solo\Router\Compilers\Parameter;
-use Solo\Router\Compilers\PatternCompiler;
-use Solo\Router\Compilers\UrlTemplate;
+use RuntimeException;
 
 /**
  * Generates the paths of named routes: the reverse of Router::resolve().
  *
- * It fills in the path of the route, which every router keeps, including one restored from RouteCache.
+ * It fills in the URL templates that the router compiles for its named routes and keeps in toArray(),
+ * so it parses no route path, also with a router restored from RouteCache.
  * The result is a path: a base path or a host is up to the application.
+ *
+ * @phpstan-import-type UrlTemplate from Router
  */
 final readonly class UrlGenerator
 {
-    private UrlTemplate $templates;
-
     public function __construct(private Router $router)
     {
-        $this->templates = new UrlTemplate();
     }
 
     /**
@@ -36,62 +34,78 @@ final readonly class UrlGenerator
      * @param array<mixed> $query Encoded by http_build_query() as RFC 3986 requires
      * @throws InvalidArgumentException If no route has the name, a parameter is missing, unknown or does
      *                                  not match its pattern, or the path has a raw regex group
+     * @throws RuntimeException If PCRE fails while checking a value, e.g. on the backtracking limit
      */
     public function generate(string $name, array $params = [], array $query = []): string
     {
-        $route = $this->router->getRouteByName($name)
+        $template = $this->router->getUrlTemplate($name)
             ?? throw new InvalidArgumentException("Route with name '$name' does not exist");
 
         try {
-            $path = $this->path($route, $params);
+            $path = self::fill($template, $params);
         } catch (InvalidArgumentException $e) {
             throw new InvalidArgumentException("Cannot generate a URL for route '$name': {$e->getMessage()}", 0, $e);
+        } catch (RuntimeException $e) {
+            throw new RuntimeException("Cannot generate a URL for route '$name': {$e->getMessage()}", 0, $e);
         }
 
-        $query = $query === [] ? '' : http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        if ($path === '') {
+            $path = '/';
+        }
+        if ($query === []) {
+            return $path;
+        }
 
-        return ($path === '' ? '/' : $path) . ($query === '' ? '' : "?$query");
+        $query = http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        return $query === '' ? $path : "$path?$query";
     }
 
-    /** @param array<string, string|int|null> $params */
-    private function path(Route $route, array $params): string
+    /**
+     * @param UrlTemplate $template
+     * @param array<string, string|int|null> $params
+     */
+    private static function fill(array $template, array $params): string
     {
-        if ($params === [] && PatternCompiler::isStatic($route->path)) {
-            return $route->path;
-        }
-
-        $path = '';
-        $checks = [];
-        /** @var list<array{int, bool, string|null}> $stack Start offset and parent state for each optional segment */
+        [$parts, $regex, $groups] = $template;
+        $path = [];
+        $values = []; // Encoded values by name, kept for the route regex
+        $contextual = []; // Patterns with lookarounds or anchors, by name
         $stack = [];
         $missing = null;
-        $filled = false;
-        foreach ($this->templates->forPath($route->path) as $part) {
-            if ($part instanceof Parameter) {
-                $name = $part->name;
-                if (isset($params[$name])) {
-                    $path .= $this->encode($part, $params[$name], strlen($path), $checks);
-                    $filled = true;
-                } else {
-                    $missing ??= $name;
-                }
+        $lastValueIndex = -1;
+        foreach ($parts as $part) {
+            if (is_array($part)) {
+                [$name, $pattern, $isolated, $isContextual] = $part;
+                $value = $params[$name] ?? null;
                 unset($params[$name]);
-            } elseif ($part === '[') {
-                $stack[] = [strlen($path), $filled, $missing];
-                $filled = false;
-                $missing = null;
-            } elseif ($part === ']') {
-                /** @var array{int, bool, string|null} $frame UrlTemplate has matched every "]" with a "[" */
-                $frame = array_pop($stack);
-                [$start, $parentFilled, $parentMissing] = $frame;
-                if (!$filled) {
-                    $path = substr($path, 0, $start);
-                    $missing = null;
+                if ($value === null) {
+                    $missing ??= $name;
+                    continue;
                 }
-                $filled = $filled || $parentFilled;
-                $missing = $parentMissing ?? $missing;
+
+                $lastValueIndex = count($path);
+                $path[] = $encoded = self::encode($name, $pattern, $isolated, $value);
+                if ($regex !== null) {
+                    $values[$name] = $encoded;
+                    if ($isContextual) {
+                        $contextual[$name] = $pattern;
+                    }
+                }
+            } elseif ($part === '[') {
+                $stack[] = [count($path), $missing];
+            } elseif ($part === ']') {
+                /** @var array{int, ?string} $frame The compiler pairs every "]" with a "[" */
+                $frame = array_pop($stack);
+                [$start, $previousMissing] = $frame;
+                // A nested value also keeps its enclosing segments.
+                if ($lastValueIndex < $start) {
+                    $path = array_slice($path, 0, $start);
+                    $missing = $previousMissing;
+                }
+            } elseif ($part === null) {
+                throw new InvalidArgumentException('its path has a raw regex group, which no parameter can fill');
             } else {
-                $path .= $part;
+                $path[] = $part;
             }
         }
 
@@ -103,94 +117,82 @@ final readonly class UrlGenerator
             throw new InvalidArgumentException("it has no parameter '$unknown'; pass query values in \$query");
         }
 
-        return $checks === [] ? $path : $this->checkAssertions($path, $checks);
+        $url = implode('', $path);
+        return $regex === null || $contextual === [] ? $url : self::verify($url, $regex, $groups, $values, $contextual);
     }
 
-    /** @param list<array{Parameter, int, string}> $checks */
-    private function encode(Parameter $param, string|int $value, int $start, array &$checks): string
+    /**
+     * Encodes a value checked alone; a "/" stays literal where the pattern accepts it.
+     *
+     * @param string|null $isolated The pattern without lookarounds and anchors, anchored to the value;
+     *                              null for the default pattern, which accepts any value but an empty one
+     */
+    private static function encode(string $name, string $pattern, ?string $isolated, string|int $value): string
     {
         $encoded = rawurlencode((string) $value);
-        $regex = $param->pattern;
-        if ($regex === Parameter::DEFAULT_PATTERN && $encoded !== '') {
-            return $encoded;
+        if ($isolated === null) {
+            return $encoded === '' ? throw self::mismatch($name, $pattern, '') : $encoded;
         }
 
         $literal = str_replace('%2F', '/', $encoded);
-        if ($param->contextual) {
-            $checks[] = [$param, $start, $literal];
+        $result = preg_match($isolated, $literal);
+        if ($result === 1) {
             return $literal;
         }
-
-        $pattern = '#^(?:' . $regex . ')$#D';
-        if ($literal !== $encoded && preg_match($pattern, $literal) === 1) {
-            return $literal;
-        }
-        if (preg_match($pattern, $encoded) !== 1) {
-            throw $this->mismatch($param, $encoded);
-        }
-
-        return $encoded;
-    }
-
-    /**
-     * A lookaround may depend on a neighbour's slash encoding. Recheck the path
-     * after a change. Each parameter can switch from "/" to "%2F" only once.
-     *
-     * @param list<array{Parameter, int, string}> $checks
-     */
-    private function checkAssertions(string $path, array $checks): string
-    {
-        do {
-            $shift = 0;
-            $failed = null;
-            foreach ($checks as $i => [$param, $start, $value]) {
-                $start += $shift;
-                if (!$this->matchesAt($param->pattern, $path, $start, $value)) {
-                    $encoded = str_replace('/', '%2F', $value);
-                    $candidate = substr_replace($path, $encoded, $start, strlen($value));
-                    if ($value !== $encoded && $this->matchesAt($param->pattern, $candidate, $start, $encoded)) {
-                        $path = $candidate;
-                        $shift += strlen($encoded) - strlen($value);
-                        $value = $encoded;
-                    } else {
-                        $failed ??= [$param, $value];
-                    }
-                }
-                $checks[$i] = [$param, $start, $value];
+        if ($result === 0 && $literal !== $encoded) {
+            $result = preg_match($isolated, $encoded);
+            if ($result === 1) {
+                return $encoded;
             }
-        } while ($shift > 0);
-
-        if ($failed !== null) {
-            throw $this->mismatch(...$failed);
         }
 
-        return $path;
+        throw $result === false ? self::failed() : self::mismatch($name, $pattern, $encoded);
     }
 
     /**
-     * The offset pins the value to $start while "^" and lookbehinds still see the whole path,
-     * so the pattern depends only on the length of the rest of the path.
+     * Lookarounds and anchors are checked once, with the route's own regex, as resolve() matches it,
+     * and the route must give every value back.
+     *
+     * @param array<string, int> $groups Group number by parameter name
+     * @param array<string, string> $values Encoded values by parameter name
+     * @param non-empty-array<string, string> $contextual Patterns with lookarounds or anchors, by name
      */
-    private function matchesAt(string $regex, string $path, int $start, string $value): bool
+    private static function verify(string $url, string $regex, array $groups, array $values, array $contextual): string
     {
-        $after = self::skip(strlen($path) - $start - strlen($value));
-        if (str_contains($regex, '\G')) {
-            // \G must mean the start of the path, as it does in resolve(), not the offset
-            return preg_match('#^' . self::skip($start) . "(?:{$regex}){$after}$#D", $path) === 1;
+        $result = preg_match($regex, $url, $match);
+        if ($result !== 1) {
+            if ($result === false) {
+                throw self::failed();
+            }
+            if (count($contextual) === 1) {
+                $name = array_key_first($contextual);
+                throw self::mismatch($name, $contextual[$name], $values[$name]);
+            }
+            $names = implode("', '", array_keys($contextual));
+            throw new InvalidArgumentException(
+                "its pattern does not match '$url'; check the lookarounds and anchors of '$names'"
+            );
+        }
+        foreach ($values as $name => $value) {
+            $resolved = $match[$groups[$name]] ?? '';
+            if ($resolved !== $value) {
+                $resolved = rawurldecode($resolved);
+                throw new InvalidArgumentException("the path '$url' would resolve '$name' to '$resolved'");
+            }
         }
 
-        return preg_match("#\\G(?:{$regex}){$after}$#D", $path, $match, 0, $start) === 1;
+        return $url;
     }
 
-    /** Match an exact byte count without embedding user input in the regex. PCRE caps each repeat at 65535. */
-    private static function skip(int $length): string
+    /** A PCRE failure, e.g. on the backtracking limit, must not pass for a value that does not match. */
+    private static function failed(): RuntimeException
     {
-        return '(?s:' . str_repeat('.{65535}', intdiv($length, 65535)) . '.{' . ($length % 65535) . '})';
+        return new RuntimeException(preg_last_error_msg());
     }
 
-    private function mismatch(Parameter $param, string $encoded): InvalidArgumentException
+    private static function mismatch(string $name, string $pattern, string $encoded): InvalidArgumentException
     {
         $value = rawurldecode($encoded);
-        return new InvalidArgumentException("parameter '{$param->name}' must match '{$param->pattern}', got '$value'");
+        return new InvalidArgumentException("parameter '$name' must match '$pattern', got '$value'");
     }
 }

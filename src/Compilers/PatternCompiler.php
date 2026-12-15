@@ -17,8 +17,10 @@ use InvalidArgumentException;
  * `(...)` raw regex groups with an optional trailing quantifier. Everything else is literal.
  * RegexLexer reads and validates the regexes; a raw group is matched inside a group of its own.
  * Exceptions describe the problem in the path; RouteCompiler adds the route to the message.
+ * The same pass splits the path into the parts of its URL template.
  *
  * @internal
+ * @phpstan-import-type TemplateParameter from \Solo\Router\Router
  */
 final class PatternCompiler
 {
@@ -61,16 +63,17 @@ final class PatternCompiler
     }
 
     /**
-     * @return array{string, array<int, string>} The key, and parameter names by group number
+     * @return array{string, array<int, string>, list<string|TemplateParameter|null>} The key, parameter
+     *         names by group number, and the parts of the URL template
      * @throws InvalidArgumentException If the path syntax or a regex is invalid
      */
     public function compile(string $path): array
     {
         $i = $group = 0;
-        $params = [];
-        $key = $this->parse($path, $i, $group, $params, false);
+        $params = $template = [];
+        $key = $this->parse($path, $i, $group, $params, $template, false);
 
-        return [$key, array_flip($params)];
+        return [$key, array_flip($params), $template];
     }
 
     /**
@@ -116,16 +119,25 @@ final class PatternCompiler
 
     /**
      * @param array<string, int> $params Group number by parameter name
+     * @param list<string|TemplateParameter|null> $template Parts of the URL template; null for a raw group
      */
-    private function parse(string $path, int &$i, int &$group, array &$params, bool $optional): string
-    {
+    private function parse(
+        string $path,
+        int &$i,
+        int &$group,
+        array &$params,
+        array &$template,
+        bool $optional
+    ): string {
         $key = '';
         $length = strlen($path);
 
         while ($i < $length) {
             $literalLength = strcspn($path, self::SPECIAL_CHARS, $i);
             if ($literalLength > 0) {
-                $key .= substr($path, $i, $literalLength);
+                $literal = substr($path, $i, $literalLength);
+                $key .= $literal;
+                $template[] = $literal;
                 $i += $literalLength;
                 continue;
             }
@@ -140,6 +152,7 @@ final class PatternCompiler
                     $group += $param->captures;
                     $pattern = $param->pattern;
                     $key .= $this->placeholder("({$pattern})", $this->kind($pattern, $path, $i));
+                    $template[] = $param->template();
                     break;
                 case '(':
                     $open = $i;
@@ -149,10 +162,13 @@ final class PatternCompiler
                     $kind = $raw[-1] === ')' ? $this->kind(substr($raw, 1, -1), $path, $i) : self::COMPLEX;
                     // A group of its own confines inline options to the raw group, even ones the lexer missed
                     $key .= $this->placeholder("(?:{$raw})", $kind);
+                    $template[] = null;
                     break;
                 case '[':
                     $i++;
-                    $inner = $this->parse($path, $i, $group, $params, true);
+                    $template[] = '[';
+                    $inner = $this->parse($path, $i, $group, $params, $template, true);
+                    $template[] = ']';
                     $key .= $this->placeholder('(?:' . $this->regex($inner, 0, strlen($inner)) . ')?', self::COMPLEX);
                     break;
                 case ']':

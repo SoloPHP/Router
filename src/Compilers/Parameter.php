@@ -10,26 +10,21 @@ use InvalidArgumentException;
  * A path parameter, read the same way for matching and URL generation.
  *
  * @internal
+ * @phpstan-import-type TemplateParameter from \Solo\Router\Router
  */
 final readonly class Parameter
 {
     public const string DEFAULT_PATTERN = '[^/]+';
 
     /**
-     * Anchors, lookarounds and word boundaries, whose match can depend on adjacent values.
-     * The ^ in a negated class such as [^/.] is not an anchor.
+     * @param string $body The pattern without lookarounds and anchors, which see the rest of the path
      */
-    private const string CONTEXTUAL = '~(?<!\[)\^|\$|\(\?[=!<]|\\\\[AbBGzZ]~';
-
-    /** Whether the pattern must be checked against the whole path, not the value alone */
-    public bool $contextual;
-
     private function __construct(
         public string $name,
         public string $pattern,
-        public int $captures
+        public int $captures,
+        private string $body
     ) {
-        $this->contextual = $pattern !== self::DEFAULT_PATTERN && preg_match(self::CONTEXTUAL, $pattern) === 1;
     }
 
     /** Reads a parameter starting at "{" and advances $i past its closing "}". */
@@ -46,14 +41,36 @@ final readonly class Parameter
             throw new InvalidArgumentException("has an invalid parameter name '{$name}'");
         }
         if ($path[$end] === '}') {
-            return new self($name, self::DEFAULT_PATTERN, 0);
+            return new self($name, self::DEFAULT_PATTERN, 0, self::DEFAULT_PATTERN);
         }
 
-        [$pattern, $captures] = $lexer->read($path, $i, $open);
+        [$pattern, $captures, $body] = $lexer->read($path, $i, $open);
         if ($pattern === '') {
             throw new InvalidArgumentException("has an empty pattern for parameter '{$name}'");
         }
 
-        return new self($name, $pattern, $captures);
+        return new self($name, $pattern, $captures, $body);
+    }
+
+    /**
+     * Describes the parameter for URL generation. A value is checked alone against the pattern
+     * without lookarounds and anchors, which also decides whether its slashes stay literal.
+     *
+     * @return TemplateParameter
+     */
+    public function template(): array
+    {
+        if ($this->pattern === self::DEFAULT_PATTERN) {
+            return [$this->name, $this->pattern, null, false];
+        }
+
+        $contextual = $this->body !== $this->pattern;
+        $isolated = "#^(?:{$this->body})$#D";
+        // Removing an assertion can leave a regex that does not compile; the route regex then decides alone
+        if ($contextual && @preg_match($isolated, '') === false) {
+            $isolated = '##';
+        }
+
+        return [$this->name, $this->pattern, $isolated, $contextual];
     }
 }

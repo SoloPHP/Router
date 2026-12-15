@@ -7,6 +7,7 @@ namespace Solo\Router\Test;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Solo\Router\Enums\HttpMethod;
 use Solo\Router\Results\Matched;
 use Solo\Router\RouteCache;
@@ -77,7 +78,10 @@ final class UrlGeneratorTest extends TestCase
         yield 'match start at offset zero' => ['start', ['path' => '/start'], '/start'];
         yield 'alternative next to the match start anchor' => ['branch', ['key' => 'ab'], '/branch/ab'];
         yield 'lookahead after an encoded slash' => ['asset', ['file' => 'a/b'], '/asset/a%2Fb.txt'];
+        yield 'a literal %2F and a slash' => ['asset', ['file' => 'a%2Fb/c'], '/asset/a%252Fb%2Fc.txt'];
         yield 'lookahead after a literal slash' => ['download', ['file' => 'a/b'], '/download/a/b.txt'];
+        yield 'each value decides its own slashes' => ['slashes', ['a' => 'x/y', 'b' => 'p/q'], '/t/x%2Fy/p/q'];
+        yield 'quantified lookahead' => ['quantified', ['v' => 'x'], '/q/x/y'];
         yield 'lookbehind sees the final encoding of an earlier value' => [
             'preview',
             ['folder' => 'a/b', 'id' => 42],
@@ -120,6 +124,11 @@ final class UrlGeneratorTest extends TestCase
         ];
         yield 'null for a required parameter' => ['tasks.show', ['id' => null], "parameter 'id' is missing"];
         yield 'first missing parameter' => ['compare', [], "parameter 'left' is missing"];
+        yield 'omitting a segment keeps an earlier missing parameter' => [
+            'product',
+            ['slug' => null],
+            "parameter 'lang' is missing",
+        ];
         yield 'value that does not match' => [
             'tasks.show',
             ['id' => 'abc'],
@@ -144,6 +153,12 @@ final class UrlGeneratorTest extends TestCase
         yield 'match start after a prefix' => ['prefixed', ['id' => 1], "parameter 'id' must match '\G\d+'"];
         yield 'match start cannot bypass an alternative' => ['branch', ['key' => 'b'], "parameter 'key' must match"];
         yield 'assertion must hold at the value boundary' => ['article', ['id' => '42.json'], "parameter 'id' must match"];
+        yield 'value checked before the lookarounds' => ['checked', ['a' => 'q', 'b' => 'x'], "parameter 'b' must match"];
+        yield 'path that resolves to other values' => [
+            'ambiguous',
+            ['a' => 1, 'b' => 23],
+            "the path '/n/123' would resolve 'a' to '12'",
+        ];
         yield 'unknown parameter' => [
             'tasks.show',
             ['id' => 5, 'page' => 2],
@@ -166,6 +181,20 @@ final class UrlGeneratorTest extends TestCase
         $this->assertSame('/files/index', $urls->generate('files', ['suffix' => '']));
         $this->assertSame('/files', $urls->generate('files', ['suffix' => null]));
         $this->assertSame('/files/index0', $urls->generate('files', ['suffix' => 0]));
+    }
+
+    public function testOmittedSiblingsDoNotContributeMissingParameters(): void
+    {
+        $routes = new RouteCollector();
+        $routes->get('/data[/{group}[/{id}]][.{format}]', 'data')->name('data');
+        $urls = new UrlGenerator($routes->build());
+
+        $this->assertSame('/data.json', $urls->generate('data', ['id' => null, 'format' => 'json']));
+        $this->assertSame('/data/books/0', $urls->generate('data', ['group' => 'books', 'id' => 0]));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("parameter 'group' is missing");
+        $urls->generate('data', ['id' => 0, 'format' => 'json']);
     }
 
     public function testTemplateIsScopedToTheRouteAndKeepsNoParameterValues(): void
@@ -210,11 +239,69 @@ final class UrlGeneratorTest extends TestCase
         $this->assertSame("/$prefix/1", $urls->generate('item', ['prefix' => $prefix, 'id' => 1]));
     }
 
+    public function testMatchStartInsideLookbehindSeesTheStartOfThePath(): void
+    {
+        $routes = new RouteCollector();
+        $routes->get('[/{lang}]/a/{id:(?<=\G/a/)\d+}', 'item')->name('item');
+        $router = $routes->build();
+        $urls = new UrlGenerator($router);
+
+        $this->assertSame('/a/1', $urls->generate('item', ['id' => 1]));
+        $this->assertInstanceOf(Matched::class, $router->resolve('GET', '/a/1'));
+        $this->assertSame([], $router->getAllowedMethods('/en/a/1'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("parameter 'id' must match");
+        $urls->generate('item', ['lang' => 'en', 'id' => 1]);
+    }
+
+    public function testSlashEncodingCanDependOnSeveralFollowingValues(): void
+    {
+        $routes = new RouteCollector();
+        $routes->get('/{a:[^/]+(?=/b%2F2/)}/{b:[^/]+(?=/c%2F3$)}/{c:[^/]+$}', 'chain')->name('chain');
+        $router = $routes->build();
+        $url = (new UrlGenerator($router))->generate('chain', ['a' => 'a/1', 'b' => 'b/2', 'c' => 'c/3']);
+
+        $this->assertSame('/a%2F1/b%2F2/c%2F3', $url);
+        $this->assertInstanceOf(Matched::class, $router->resolve('GET', $url));
+    }
+
+    public function testEncodingALaterValueCanInvalidateAnEarlierLookahead(): void
+    {
+        $routes = new RouteCollector();
+        $routes->get('/{a:\d+(?=/b/c$)}/{b:[^/]+$}', 'pair')->name('pair');
+        $urls = new UrlGenerator($routes->build());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            "its pattern does not match '/1/b%2Fc'; check the lookarounds and anchors of 'a', 'b'"
+        );
+        $urls->generate('pair', ['a' => 1, 'b' => 'b/c']);
+    }
+
+    public function testRegexFailureIsNotReportedAsAnInvalidValue(): void
+    {
+        $routes = new RouteCollector();
+        $routes->get('/v/{value:(a+)+}', 'value')->name('value');
+        $urls = new UrlGenerator($routes->build());
+        $previousLimit = ini_get('pcre.backtrack_limit');
+        ini_set('pcre.backtrack_limit', '1');
+
+        try {
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage("Cannot generate a URL for route 'value': Backtrack limit exhausted");
+            $urls->generate('value', ['value' => str_repeat('a', 64) . '!']);
+        } finally {
+            ini_set('pcre.backtrack_limit', (string) $previousLimit);
+        }
+    }
+
     public function testQueryIsEncodedAsRfc3986Requires(): void
     {
         $generator = new UrlGenerator($this->routes()->build());
 
         $this->assertSame('/tasks', $generator->generate('tasks.index', [], []));
+        $this->assertSame('/', $generator->generate('home', [], ['skipped' => null]));
         $this->assertSame(
             '/tasks/5?tab=to%20do&filter%5Bstatus%5D=open',
             $generator->generate('tasks.show', ['id' => 5], [
@@ -258,6 +345,10 @@ final class UrlGeneratorTest extends TestCase
         $routes->get('{path:\G/start}', 'start')->name('start');
         $routes->get('/branch/{key:(?:\G|a)b}', 'branch')->name('branch');
         $routes->get('/nested[/{id}[{suffix:.*}]]', 'nested')->name('nested');
+        $routes->get('/t/{a:[^/]+(?=/)}/{b:.+(?<!/)}', 'slashes')->name('slashes');
+        $routes->get('/m/{a:[a-z]+(?=/)}/{b:\d+$}', 'checked')->name('checked');
+        $routes->get('/n/{a:\d+}{b:\d+$}', 'ambiguous')->name('ambiguous');
+        $routes->get('/q/{v:x(?=/){2}}/y', 'quantified')->name('quantified');
 
         return $routes;
     }

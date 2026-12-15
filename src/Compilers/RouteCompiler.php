@@ -11,6 +11,8 @@ use Solo\Router\Router;
 /**
  * @internal
  * @phpstan-import-type RouteData from Router
+ * @phpstan-import-type TemplateParameter from Router
+ * @phpstan-import-type UrlTemplate from Router
  */
 final class RouteCompiler
 {
@@ -18,7 +20,7 @@ final class RouteCompiler
     public function compile(array $definitions): Router
     {
         $compiler = new PatternCompiler();
-        $routes = $names = $static = $params = $keys = $patterns = [];
+        $routes = $names = $static = $params = $keys = $patterns = $templates = [];
 
         foreach ($definitions as $definition) {
             $method = $definition->method->value;
@@ -33,9 +35,11 @@ final class RouteCompiler
             if (PatternCompiler::isStatic($path)) {
                 $earlier = $static[$path][$method] ?? null;
                 $static[$path][$method] = $routeId;
+                $key = null;
+                $parts = [$path];
             } else {
                 try {
-                    [$key, $params[$routeId]] = $patterns[$path] ??= $compiler->compile($path);
+                    [$key, $params[$routeId], $parts] = $patterns[$path] ??= $compiler->compile($path);
                 } catch (InvalidArgumentException $e) {
                     throw new InvalidArgumentException("Route '$method $path' {$e->getMessage()}", 0, $e);
                 }
@@ -57,6 +61,7 @@ final class RouteCompiler
                     throw new InvalidArgumentException("Route with name '$name' already exists");
                 }
                 $names[$name] = $routeId;
+                $templates[$name] = $this->urlTemplate($compiler, $parts, $key, $params[$routeId] ?? []);
             }
 
             $routes[] = [
@@ -76,7 +81,28 @@ final class RouteCompiler
             $dynamic[$method] = $this->combine($compiler, $methodKeys, $routes);
         }
 
-        return new Router($routes, $names, $static, $dynamic, $params);
+        return new Router($routes, $names, $static, $dynamic, $params, $templates);
+    }
+
+    /**
+     * @param list<string|TemplateParameter|null> $parts
+     * @param string|null $key The key of a dynamic path
+     * @param array<int, string> $names Parameter name by group number
+     * @return UrlTemplate
+     */
+    private function urlTemplate(PatternCompiler $compiler, array $parts, ?string $key, array $names): array
+    {
+        if (in_array(null, $parts, true)) {
+            return [[null], null, []]; // No parameter can fill a raw group
+        }
+        foreach ($parts as $part) {
+            if ($key !== null && is_array($part) && $part[3]) {
+                // Lookarounds and anchors are checked with the route's own regex, as resolve() matches it
+                return [$parts, '#^' . $compiler->regex($key, 0, strlen($key)) . '$#D', array_flip($names)];
+            }
+        }
+
+        return [$parts, null, []];
     }
 
     /**

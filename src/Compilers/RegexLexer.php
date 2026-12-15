@@ -39,15 +39,17 @@ final class RegexLexer
      *
      * @param int $i Offset after the parameter's ":", or of the raw group's "("; moved past the regex
      * @param int $open Offset of the parameter's "{" or of the raw group's "("
-     * @return array{string, int} The regex and the number of its capture groups
+     * @return array{string, int, string} The regex, the number of its capture groups, and the regex
+     *                                     without lookarounds and anchors
      * @throws InvalidArgumentException If the regex does not end, uses unsupported syntax or does not compile
      */
     public function read(string $path, int &$i, int $open): array
     {
         $parameter = $path[$open] === '{';
         $length = strlen($path);
-        $regex = '';
+        $regex = $body = '';
         $depth = $braces = 0;
+        $assertion = null; // Depth of the lookaround that $body leaves out
         if ($parameter) {
             $i += strspn($path, " \t\n\r\v", $i);
         }
@@ -66,18 +68,27 @@ final class RegexLexer
                     throw $this->unsupported($i, 'groups must open and close inside the parameter');
                 }
                 $i++;
-                $regex .= rtrim($plain);
+                $plain = rtrim($plain);
+                $regex .= $plain;
+                $body .= $assertion === null ? str_replace(['^', '$'], '', $plain) : '';
 
-                return [$regex, $this->captures($regex, true)];
+                return [$regex, $this->captures($regex, true), $body];
             }
             $regex .= $plain;
+            $body .= $assertion === null ? str_replace(['^', '$'], '', $plain) : '';
 
             switch ($char) {
                 case '\\':
-                    $regex .= $this->escape($path, $i);
+                    $escape = $this->escape($path, $i);
+                    $regex .= $escape;
+                    if ($assertion === null && !in_array($escape, ['\b', '\B', '\A', '\z', '\Z', '\G'], true)) {
+                        $body .= $escape;
+                    }
                     break;
                 case '[':
-                    $regex .= $this->characterClass($path, $i);
+                    $class = $this->characterClass($path, $i);
+                    $regex .= $class;
+                    $body .= $assertion === null ? $class : '';
                     break;
                 case '(':
                     $opener = $this->groupOpener($path, $i);
@@ -89,7 +100,13 @@ final class RegexLexer
                             . 'routes match'
                         );
                     }
-                    $regex .= substr($path, $i, $opener);
+                    $text = substr($path, $i, $opener);
+                    $regex .= $text;
+                    if ($assertion === null && in_array($text, ['(?=', '(?!', '(?<=', '(?<!'], true)) {
+                        $assertion = $depth;
+                    } elseif ($assertion === null) {
+                        $body .= $text;
+                    }
                     $i += $opener;
                     $depth += (int) $opensGroup;
                     break;
@@ -99,12 +116,22 @@ final class RegexLexer
                     }
                     $regex .= ')';
                     $i++;
-                    if (--$depth === 0 && !$parameter) {
+                    if (--$depth === $assertion) {
+                        $assertion = null;
+                        // A quantifier on the lookaround goes with it, or it would repeat the atom before
+                        if ($parameter && preg_match(self::QUANTIFIER, $path, $match, 0, $i) === 1) {
+                            $regex .= $match[0];
+                            $i += strlen($match[0]);
+                        }
+                    } elseif ($assertion === null) {
+                        $body .= ')';
+                    }
+                    if ($depth === 0 && !$parameter) {
                         $quantifier = preg_match(self::QUANTIFIER, $path, $match, 0, $i) === 1 ? $match[0] : '';
                         $i += strlen($quantifier);
                         $regex .= $quantifier;
 
-                        return [$regex, $this->captures($regex, false)];
+                        return [$regex, $this->captures($regex, false), $body . $quantifier];
                     }
                     break;
                 case '{':
@@ -112,10 +139,12 @@ final class RegexLexer
                     // A parameter ends at a "}" that closes no "{" of its regex
                     $braces += $char === '{' ? 1 : -1;
                     $regex .= $char;
+                    $body .= $assertion === null ? $char : '';
                     $i++;
                     break;
                 default:
                     $regex .= '\#';
+                    $body .= $assertion === null ? '\#' : '';
                     $i++;
             }
         }

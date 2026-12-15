@@ -57,7 +57,7 @@ final readonly class RouteCache
      */
     public function save(Router $router): void
     {
-        $code = '<?php return ' . var_export($router->toArray(), true) . ";\n";
+        $code = '<?php return ' . self::export($router->toArray()) . ";\n";
         $directory = dirname($this->file);
         if (!is_dir($directory) && !@mkdir($directory, 0777, true) && !is_dir($directory)) {
             throw new RuntimeException("Cannot create the route cache directory $directory");
@@ -101,6 +101,24 @@ final readonly class RouteCache
             // Truncated or otherwise invalid PHP, or written by an incompatible version: build again
             return null;
         }
+    }
+
+    /**
+     * Writes a value as var_export() does, but without indentation and without the keys of lists:
+     * the file is a third of the size, so PHP parses it faster when OPcache does not hold it.
+     */
+    private static function export(mixed $value): string
+    {
+        if (!is_array($value)) {
+            return var_export($value, true);
+        }
+        $list = array_is_list($value);
+        $items = [];
+        foreach ($value as $key => $item) {
+            $items[] = ($list ? '' : var_export($key, true) . '=>') . self::export($item);
+        }
+
+        return '[' . implode(',', $items) . ']';
     }
 
     /** OPcache may not check timestamps in production, so a rewritten file must be invalidated. */

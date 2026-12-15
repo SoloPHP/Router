@@ -89,6 +89,19 @@ final class RouteCacheTest extends TestCase
         }
     }
 
+    public function testCacheFileHoldsTheExportedDataExactly(): void
+    {
+        $routes = $this->routes();
+        $routes->get('/report', 'report')
+            ->attribute('method', HttpMethod::POST)
+            ->attribute('values', [3 => 'three', 'ratio' => 0.1, 'off' => false, 'quote' => "it's a \\ \0 byte"]);
+        $router = $routes->build();
+        $file = $this->directory . '/routes.php';
+        (new RouteCache($file))->save($router);
+
+        $this->assertSame($router->toArray(), require $file);
+    }
+
     public function testOnlyRoutesWithEnumsAreSerialized(): void
     {
         $routes = new RouteCollector();
@@ -177,7 +190,8 @@ final class RouteCacheTest extends TestCase
 
         yield 'empty' => [[]];
         yield 'other format' => [['format' => 0] + $valid];
-        yield 'previous format' => [['format' => 1] + $valid];
+        yield 'format of 4.0 and 4.1' => [['format' => 2] + $valid];
+        yield 'missing URL templates' => [array_diff_key($valid, ['templates' => true])];
         yield 'missing table' => [array_diff_key($valid, ['dynamic' => true])];
         yield 'table of another type' => [['routes' => 'none'] + $valid];
     }

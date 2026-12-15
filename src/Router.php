@@ -18,11 +18,17 @@ use UnitEnum;
  *
  * @phpstan-type RouteData array{string, string, mixed, list<callable|string>, string|null, array<string, mixed>}
  *               Method, full path, handler, middlewares, name and attributes
+ * @phpstan-type TemplateParameter array{string, string, string|null, bool}
+ *               Name, pattern, the pattern without lookarounds and anchors as a regex for the value alone
+ *               (null for the default pattern), and whether the pattern has lookarounds or anchors
+ * @phpstan-type UrlTemplate array{list<string|TemplateParameter|null>, string|null, array<string, int>}
+ *               Parts: literal text, "[" and "]" of optional segments, parameters, or null for a raw group;
+ *               the route's own regex if a parameter has lookarounds or anchors; group number by parameter name
  */
 final class Router
 {
     /** Version of the toArray() format; changes whenever the compiled data does. */
-    private const int FORMAT = 2;
+    private const int FORMAT = 3;
 
     /** @var array<int, Route> Runtime routes, created on first use */
     private array $instances = [];
@@ -34,13 +40,15 @@ final class Router
      * @param array<string, array<string, int>> $static Route ID by path and method
      * @param array<string, list<string>> $dynamic Combined patterns by method, tried in order
      * @param array<int, array<int, string>> $params Parameter name by group number, by dynamic route ID
+     * @param array<string, UrlTemplate> $templates URL templates of the named routes, by name
      */
     public function __construct(
         private readonly array $routes,
         private readonly array $names,
         private readonly array $static,
         private readonly array $dynamic,
-        private readonly array $params
+        private readonly array $params,
+        private readonly array $templates
     ) {
     }
 
@@ -54,7 +62,7 @@ final class Router
     public static function fromArray(array $data): self
     {
         $valid = ($data['format'] ?? null) === self::FORMAT;
-        foreach (['routes', 'names', 'static', 'dynamic', 'params'] as $key) {
+        foreach (['routes', 'names', 'static', 'dynamic', 'params', 'templates'] as $key) {
             $valid = $valid && is_array($data[$key] ?? null);
         }
         if (!$valid) {
@@ -67,10 +75,18 @@ final class Router
          *     names: array<string, int>,
          *     static: array<string, array<string, int>>,
          *     dynamic: array<string, list<string>>,
-         *     params: array<int, array<int, string>>
+         *     params: array<int, array<int, string>>,
+         *     templates: array<string, UrlTemplate>
          * } $data
          */
-        return new self($data['routes'], $data['names'], $data['static'], $data['dynamic'], $data['params']);
+        return new self(
+            $data['routes'],
+            $data['names'],
+            $data['static'],
+            $data['dynamic'],
+            $data['params'],
+            $data['templates']
+        );
     }
 
     /**
@@ -126,6 +142,15 @@ final class Router
     }
 
     /**
+     * @internal Used by UrlGenerator.
+     * @return UrlTemplate|null
+     */
+    public function getUrlTemplate(string $name): ?array
+    {
+        return $this->templates[$name] ?? null;
+    }
+
+    /**
      * Exports the routing tables as plain PHP values, e.g. for var_export() in a cache file.
      * The format is internal: only fromArray() of the same router version reads it.
      *
@@ -168,6 +193,7 @@ final class Router
             'static' => $this->static,
             'dynamic' => $this->dynamic,
             'params' => $this->params,
+            'templates' => $this->templates,
         ];
     }
 
