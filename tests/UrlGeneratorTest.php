@@ -73,6 +73,31 @@ final class UrlGeneratorTest extends TestCase
         yield 'home route' => ['home', [], '/'];
         yield 'optional prefix' => ['home', ['lang' => 'en'], '/en'];
         yield 'route in a group with an optional prefix' => ['docs', ['lang' => 'uk'], '/uk/docs'];
+        yield 'lookbehind and lookahead in the path' => ['article', ['id' => 42], '/article/42.json'];
+        yield 'match start at offset zero' => ['start', ['path' => '/start'], '/start'];
+        yield 'alternative next to the match start anchor' => ['branch', ['key' => 'ab'], '/branch/ab'];
+        yield 'lookahead after an encoded slash' => ['asset', ['file' => 'a/b'], '/asset/a%2Fb.txt'];
+        yield 'lookahead after a literal slash' => ['download', ['file' => 'a/b'], '/download/a/b.txt'];
+        yield 'lookbehind sees the final encoding of an earlier value' => [
+            'preview',
+            ['folder' => 'a/b', 'id' => 42],
+            '/preview/a%2Fb/42',
+        ];
+        yield 'lookahead sees an encoded slash in the next segment' => [
+            'pair',
+            ['path' => 'dir/a', 'slug' => 'b/c'],
+            '/pair/dir/a/b%2Fc',
+        ];
+        yield 'adjacent simple and complex constraints with a literal suffix' => [
+            'product',
+            ['lang' => 'en', 'slug' => 'desk', 'id' => 9],
+            '/en/desk-9.html',
+        ];
+        yield 'omitted inner segment keeps the outer value and suffix' => [
+            'product',
+            ['lang' => 'en', 'slug' => 'desk'],
+            '/en/desk.html',
+        ];
     }
 
     #[DataProvider('invalidUrls')]
@@ -114,6 +139,11 @@ final class UrlGeneratorTest extends TestCase
             ['subcat' => 'android'],
             "parameter 'cat' is missing",
         ];
+        yield 'empty value still requires its parent' => ['nested', ['suffix' => ''], "parameter 'id' is missing"];
+        yield 'anchor refers to the whole path' => ['anchored', ['id' => 42], "parameter 'id' must match"];
+        yield 'match start after a prefix' => ['prefixed', ['id' => 1], "parameter 'id' must match '\G\d+'"];
+        yield 'match start cannot bypass an alternative' => ['branch', ['key' => 'b'], "parameter 'key' must match"];
+        yield 'assertion must hold at the value boundary' => ['article', ['id' => '42.json'], "parameter 'id' must match"];
         yield 'unknown parameter' => [
             'tasks.show',
             ['id' => 5, 'page' => 2],
@@ -125,6 +155,59 @@ final class UrlGeneratorTest extends TestCase
             [],
             "Cannot generate a URL for route 'profile': its path has a raw regex group, which no parameter can fill",
         ];
+    }
+
+    public function testNestedEmptyValueIncludesTheOuterSegment(): void
+    {
+        $routes = new RouteCollector();
+        $routes->get('/files[/index[{suffix:.*}]]', 'files')->name('files');
+        $urls = new UrlGenerator($routes->build());
+
+        $this->assertSame('/files/index', $urls->generate('files', ['suffix' => '']));
+        $this->assertSame('/files', $urls->generate('files', ['suffix' => null]));
+        $this->assertSame('/files/index0', $urls->generate('files', ['suffix' => 0]));
+    }
+
+    public function testTemplateIsScopedToTheRouteAndKeepsNoParameterValues(): void
+    {
+        $first = new RouteCollector();
+        $first->get('/a[/{id}]', 'a')->name('item');
+        $second = new RouteCollector();
+        $second->get('/b/{slug}', 'b')->name('item');
+        $a = new UrlGenerator($first->build());
+        $b = new UrlGenerator($second->build());
+
+        $this->assertSame('/a/1', $a->generate('item', ['id' => 1]));
+        $this->assertSame('/b/two', $b->generate('item', ['slug' => 'two']));
+        $this->assertSame('/a', $a->generate('item'));
+    }
+
+    public function testSharedConstraintKeepsEachRoutesParameterNamesAndOptionalSegments(): void
+    {
+        $routes = new RouteCollector();
+        $routes->get('/users/{ id : [[:digit:]]{2} }', 'user')->name('user');
+        $routes->get('/archive[/{page:[[:digit:]]{2}}]', 'archive')->name('archive');
+        $router = $routes->build();
+        $urls = new UrlGenerator($router);
+
+        $this->assertSame('/users/12', $urls->generate('user', ['id' => 12]));
+        $this->assertSame('/archive', $urls->generate('archive'));
+        $this->assertSame('/archive/34', $urls->generate('archive', ['page' => 34]));
+        $this->assertSame('/users/56', $urls->generate('user', ['id' => 56]));
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("parameter 'page' must match '[[:digit:]]{2}'");
+        $urls->generate('archive', ['page' => 'abc']);
+    }
+
+    public function testAssertionCanFollowAValueLongerThanPcreRepeatLimit(): void
+    {
+        $routes = new RouteCollector();
+        $routes->get('/{prefix}/{id:(?<=/)\d+}', 'item')->name('item');
+        $urls = new UrlGenerator($routes->build());
+        $prefix = str_repeat('a', 65536);
+
+        $this->assertSame("/$prefix/1", $urls->generate('item', ['prefix' => $prefix, 'id' => 1]));
     }
 
     public function testQueryIsEncodedAsRfc3986Requires(): void
@@ -164,6 +247,17 @@ final class UrlGeneratorTest extends TestCase
             $routes->get('/docs', 'docs')->name('docs');
         });
         $routes->get('/(admin|user)/profile', 'profile')->name('profile');
+        $routes->get('/article/{id:(?<=/article/)\d+(?=\.json)}.json', 'article')->name('article');
+        $routes->get('/asset/{file:[^/]+(?=\.txt)}.txt', 'asset')->name('asset');
+        $routes->get('/download/{file:.+(?=\.txt)}.txt', 'download')->name('download');
+        $routes->get('/preview/{folder:[^/]+(?=/)}/{id:(?<=a%2Fb/)\d+}', 'preview')->name('preview');
+        $routes->get('/pair/{path:.+(?=/b%2Fc)}/{slug:[^/.]+$}', 'pair')->name('pair');
+        $routes->get('/{lang:[a-z]{2}}[/{slug:[^]}/-]+}[-{id:\d+}]].html', 'product')->name('product');
+        $routes->get('/anchored/{id:^\d+$}', 'anchored')->name('anchored');
+        $routes->get('/a/{id:\G\d+}', 'prefixed')->name('prefixed');
+        $routes->get('{path:\G/start}', 'start')->name('start');
+        $routes->get('/branch/{key:(?:\G|a)b}', 'branch')->name('branch');
+        $routes->get('/nested[/{id}[{suffix:.*}]]', 'nested')->name('nested');
 
         return $routes;
     }

@@ -34,8 +34,6 @@ final class PatternCompiler
     /** Bytes that start or end a group; a path without them is static. */
     public const string SPECIAL_CHARS = '{}[]()';
 
-    private const string DEFAULT_PARAM_PATTERN = '[^/]+';
-
     /** Conservative whitelist of regexes that cannot match "/". */
     private const string SEGMENT_SAFE = '#^(?:[\w~-]|\\\\[dws.~-]|\[-?(?:[a-z]-[a-z]|[A-Z]-[A-Z]|[0-9]-[0-9]|[\w.~]'
         . '|\\\\[dws.~-])+-?]|[?*+|)]|\((?!\?)|\(\?:|\{\d+(?:,\d*)?})*$#D';
@@ -50,6 +48,12 @@ final class PatternCompiler
 
     /** @var array<string, bool> */
     private array $segments = [];
+
+    /** A path without groups or parameters is matched by a plain lookup. */
+    public static function isStatic(string $path): bool
+    {
+        return strpbrk($path, self::SPECIAL_CHARS) === false;
+    }
 
     public function __construct()
     {
@@ -128,17 +132,13 @@ final class PatternCompiler
 
             switch ($path[$i]) {
                 case '{':
-                    $open = $i;
-                    $name = $this->parameterName($path, $i, $params);
-                    $params[$name] = ++$group;
-                    $pattern = self::DEFAULT_PARAM_PATTERN;
-                    if ($path[$i - 1] === ':') {
-                        [$pattern, $captures] = $this->lexer->read($path, $i, $open);
-                        if ($pattern === '') {
-                            throw new InvalidArgumentException("has an empty pattern for parameter '{$name}'");
-                        }
-                        $group += $captures;
+                    $param = Parameter::read($path, $i, $this->lexer);
+                    if (isset($params[$param->name])) {
+                        throw new InvalidArgumentException("has a duplicate parameter '{$param->name}'");
                     }
+                    $params[$param->name] = ++$group;
+                    $group += $param->captures;
+                    $pattern = $param->pattern;
                     $key .= $this->placeholder("({$pattern})", $this->kind($pattern, $path, $i));
                     break;
                 case '(':
@@ -191,31 +191,6 @@ final class PatternCompiler
     }
 
     /**
-     * Reads the name of the parameter at $i and moves $i past the ":" or "}" after it.
-     * Surrounding whitespace is ignored: a raw space never appears in a request path.
-     *
-     * @param array<string, int> $params Names already used in the path
-     */
-    private function parameterName(string $path, int &$i, array $params): string
-    {
-        $end = $i + 1 + strcspn($path, ':}', $i + 1);
-        if ($end >= strlen($path)) {
-            throw new InvalidArgumentException("has an unmatched '{' at position {$i}");
-        }
-        $name = trim(substr($path, $i + 1, $end - $i - 1));
-        $i = $end + 1;
-
-        if (!preg_match('/^[A-Za-z_]\w*$/D', $name)) {
-            throw new InvalidArgumentException("has an invalid parameter name '{$name}'");
-        }
-        if (isset($params[$name])) {
-            throw new InvalidArgumentException("has a duplicate parameter '{$name}'");
-        }
-
-        return $name;
-    }
-
-    /**
      * A group consumes exactly one whole segment if its regex cannot match "/" and a separator
      * or the end of the path follows it at $next.
      */
@@ -227,6 +202,6 @@ final class PatternCompiler
     private function isSegment(string $pattern): bool
     {
         return $this->segments[$pattern]
-            ??= $pattern === self::DEFAULT_PARAM_PATTERN || preg_match(self::SEGMENT_SAFE, $pattern) === 1;
+            ??= $pattern === Parameter::DEFAULT_PATTERN || preg_match(self::SEGMENT_SAFE, $pattern) === 1;
     }
 }

@@ -14,7 +14,7 @@ $cache = new RouteCache('/var/www/app/var/cache/routes.php');
 public function load(callable $define): Router
 ```
 
-Returns the router stored in the file. When the file is missing, or was written by an incompatible version of the package, calls `$define` with a new [RouteCollector](/api/route-collector), builds the router, saves it, and returns it.
+Returns the router stored in the file. If the file is missing, contains invalid PHP syntax or was written by an incompatible version, `load()` calls `$define` with a new [RouteCollector](/api/route-collector), builds the router, saves it, and returns it. Relative file names are resolved from the current working directory, independently of `include_path`.
 
 ```php
 $router = $cache->load(function (RouteCollector $routes): void {

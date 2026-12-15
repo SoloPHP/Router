@@ -18,7 +18,7 @@ final class RouteCompiler
     public function compile(array $definitions): Router
     {
         $compiler = new PatternCompiler();
-        $routes = $names = $static = $params = $keys = $patterns = $registered = [];
+        $routes = $names = $static = $params = $keys = $patterns = [];
 
         foreach ($definitions as $definition) {
             $method = $definition->method->value;
@@ -29,14 +29,36 @@ final class RouteCompiler
             if (str_contains($path, PatternCompiler::MARKER)) {
                 throw new InvalidArgumentException("Route '$method $path' contains a NUL byte");
             }
-            if (isset($registered[$method][$path])) {
-                throw new InvalidArgumentException("Route '$method $path' is already registered");
-            }
-            if ($name !== null && isset($names[$name])) {
-                throw new InvalidArgumentException("Route with name '$name' already exists");
+            $routeId = count($routes);
+            if (PatternCompiler::isStatic($path)) {
+                $earlier = $static[$path][$method] ?? null;
+                $static[$path][$method] = $routeId;
+            } else {
+                try {
+                    [$key, $params[$routeId]] = $patterns[$path] ??= $compiler->compile($path);
+                } catch (InvalidArgumentException $e) {
+                    throw new InvalidArgumentException("Route '$method $path' {$e->getMessage()}", 0, $e);
+                }
+                $earlier = $keys[$method][$key] ?? null;
+                $keys[$method][$key] = $routeId;
             }
 
-            $routeId = count($routes);
+            if ($earlier !== null) {
+                $previous = $routes[$earlier][1];
+                if ($previous === $path) {
+                    throw new InvalidArgumentException("Route '$method $path' is already registered");
+                }
+                throw new InvalidArgumentException(
+                    "Route '$method $path' can never match: '$method $previous' has the same pattern"
+                );
+            }
+            if ($name !== null) {
+                if (isset($names[$name])) {
+                    throw new InvalidArgumentException("Route with name '$name' already exists");
+                }
+                $names[$name] = $routeId;
+            }
+
             $routes[] = [
                 $method,
                 $path,
@@ -45,30 +67,10 @@ final class RouteCompiler
                 $name,
                 $definition->getAttributes(),
             ];
-            $registered[$method][$path] = true;
-            if ($name !== null) {
-                $names[$name] = $routeId;
-            }
-
-            if (strpbrk($path, PatternCompiler::SPECIAL_CHARS) === false) {
-                $static[$path][$method] = $routeId;
-                continue;
-            }
-
-            try {
-                [$key, $params[$routeId]] = $patterns[$path] ??= $compiler->compile($path);
-            } catch (InvalidArgumentException $e) {
-                throw new InvalidArgumentException("Route '$method $path' {$e->getMessage()}", 0, $e);
-            }
-            $earlier = $keys[$method][$key] ?? null;
-            if ($earlier !== null) {
-                throw new InvalidArgumentException(
-                    "Route '$method $path' can never match: '$method {$routes[$earlier][1]}' has the same pattern"
-                );
-            }
-            $keys[$method][$key] = $routeId;
         }
 
+        // Release the per-path compilation cache before allocating the prefix trees.
+        unset($patterns);
         $dynamic = [];
         foreach ($keys as $method => $methodKeys) {
             $dynamic[$method] = $this->combine($compiler, $methodKeys, $routes);
@@ -104,6 +106,7 @@ final class RouteCompiler
         }
 
         $half = intdiv(count($keys), 2);
+        unset($tree, $regex);
 
         return [
             ...$this->combine($compiler, array_slice($keys, 0, $half, true), $routes),

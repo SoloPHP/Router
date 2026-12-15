@@ -35,9 +35,11 @@ $urls->generate('tasks.show', ['id' => 'abc']);         // Throws: must match '\
 
 A `/` stays as it is only where the pattern accepts it, as in `{path:.+}`; elsewhere it is encoded as `%2F`. `resolve()` returns parameters as they appear in the path, so decode them with `rawurldecode()` to get the values back.
 
+Lookarounds and anchors see the surrounding path, just as they do in `resolve()`. For example, in `/article/{id:\d+(?=\.json)}.json`, the lookahead can see the `.json` suffix. The value for `id` is just the digits.
+
 ## Optional segments
 
-An optional segment is generated only if a parameter in it has a value; its other parameters are then required. `null` counts as no value.
+An optional segment is generated only if a parameter in it has a value. Its other required parameters must then be supplied. `null` counts as no value. An empty string counts as a value when the pattern accepts it, even in a nested segment.
 
 ```php
 $routes->get('/archive[/{year:\d{4}}[/{month:\d{2}}]]', [ArchiveController::class, 'index'])

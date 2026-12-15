@@ -6,6 +6,7 @@ namespace Solo\Router;
 
 use InvalidArgumentException;
 use LogicException;
+use ParseError;
 use RuntimeException;
 
 /**
@@ -17,8 +18,13 @@ use RuntimeException;
  */
 final readonly class RouteCache
 {
+    /** The path given to include and OPcache: the same file as rename and unlink, regardless of include_path. */
+    private string $includePath;
+
     public function __construct(private string $file)
     {
+        $absolute = str_starts_with($file, '/') || preg_match('~^(?:[a-z]:|\\\\|[\w.+-]+://)~i', $file);
+        $this->includePath = $absolute ? $file : './' . $file;
     }
 
     /**
@@ -59,7 +65,7 @@ final readonly class RouteCache
 
         // A file renamed within its directory replaces the old one atomically
         $temporary = $this->file . '.' . bin2hex(random_bytes(6)) . '.tmp';
-        if (@file_put_contents($temporary, $code) === false || !@rename($temporary, $this->file)) {
+        if (@file_put_contents($temporary, $code) !== strlen($code) || !@rename($temporary, $this->file)) {
             @unlink($temporary);
             throw new RuntimeException("Cannot write the route cache file {$this->file}");
         }
@@ -87,15 +93,13 @@ final readonly class RouteCache
 
         // Included in a scope of its own: the file only returns data. Silenced because
         // clear() in another process may delete the file after is_file().
-        $data = (static fn(string $file): mixed => @include $file)($this->file);
-        if (!is_array($data)) {
-            return null;
-        }
-
         try {
-            return Router::fromArray($data);
-        } catch (InvalidArgumentException) {
-            return null; // Written by an incompatible version: build again
+            $data = (static fn(string $file): mixed => @include $file)($this->includePath);
+
+            return is_array($data) ? Router::fromArray($data) : null;
+        } catch (ParseError | InvalidArgumentException) {
+            // Truncated or otherwise invalid PHP, or written by an incompatible version: build again
+            return null;
         }
     }
 
@@ -103,7 +107,7 @@ final readonly class RouteCache
     private function invalidate(): void
     {
         if (function_exists('opcache_invalidate')) {
-            opcache_invalidate($this->file, true);
+            opcache_invalidate($this->includePath, true);
         }
     }
 }

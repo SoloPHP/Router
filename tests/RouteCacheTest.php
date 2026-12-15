@@ -221,6 +221,30 @@ final class RouteCacheTest extends TestCase
     {
         yield 'written by another version' => ["<?php return ['format' => 0, 'routes' => []];\n"];
         yield 'returning nothing' => ["<?php\n"];
+        yield 'truncated PHP' => ["<?php return ['format' => 2,\n"];
+    }
+
+    public function testRelativeCachePathIgnoresFilesOnTheIncludePath(): void
+    {
+        $cwd = getcwd();
+        $includePath = get_include_path();
+        mkdir($this->directory . '/other');
+        try {
+            chdir($this->directory);
+            set_include_path($this->directory . '/other');
+            (new RouteCache('other/routes.php'))->save((new RouteCollector())->build());
+            $cache = new RouteCache('routes.php');
+            $cache->save($this->routes()->build());
+
+            $router = $cache->load($this->failOnBuild(...));
+            $this->assertInstanceOf(Matched::class, $router->resolve('GET', '/users/42'));
+
+            $cache->save((new RouteCollector())->build());
+            $this->assertSame([], $cache->load($this->failOnBuild(...))->getRoutes());
+        } finally {
+            set_include_path($includePath);
+            chdir($cwd);
+        }
     }
 
     public function testSaveCreatesDirectoriesAndLeavesNoTemporaryFiles(): void
