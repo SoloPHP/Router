@@ -19,8 +19,8 @@ use UnitEnum;
  * @phpstan-type RouteData array{string, string, mixed, list<callable|string>, string|null, array<string, mixed>}
  *               Method, full path, handler, middlewares, name and attributes
  * @phpstan-type TemplateParameter array{string, string, string|null, bool}
- *               Name, pattern, the pattern without lookarounds and anchors as a regex for the value alone
- *               (null for the default pattern), and whether the pattern has lookarounds or anchors
+ *               Name, pattern, a regex for the value alone with the lookarounds and anchors of the pattern
+ *               made optional (null for the default pattern), and whether the pattern has lookarounds or anchors
  * @phpstan-type UrlTemplate array{list<string|TemplateParameter|null>, string|null, array<string, int>}
  *               Parts: literal text, "[" and "]" of optional segments, parameters, or null for a raw group;
  *               the route's own regex if a parameter has lookarounds or anchors; group number by parameter name
@@ -200,11 +200,9 @@ final class Router
     private function route(int $routeId): Route
     {
         if (!isset($this->instances[$routeId])) {
-            $route = $this->routes[$routeId];
-            if (is_string($route)) {
-                /** @var RouteData $route A route with an enum, serialized by toArray() */
-                $route = unserialize($route);
-            }
+            $data = $this->routes[$routeId];
+            /** @var RouteData $route A string is a route with an enum, serialized by toArray() */
+            $route = is_string($data) ? unserialize($data) : $data;
             [$method, $path, $handler, $middlewares, $name, $attributes] = $route;
             $this->instances[$routeId] = new Route(
                 HttpMethod::from($method),

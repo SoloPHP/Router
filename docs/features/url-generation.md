@@ -35,7 +35,7 @@ $urls->generate('tasks.show', ['id' => 'abc']);         // Throws: must match '\
 
 A `/` stays as it is only where the pattern accepts it, as in `{path:.+}`; elsewhere it is encoded as `%2F`. `resolve()` returns parameters as they appear in the path, so decode them with `rawurldecode()` to get the values back.
 
-Lookarounds and anchors see the surrounding path, just as they do in `resolve()`. For example, in `/article/{id:\d+(?=\.json)}.json`, the lookahead can see the `.json` suffix. The value for `id` is just the digits. Each value is first checked against its pattern without lookarounds and anchors, which also decides whether a `/` stays as it is. The route's own pattern then checks the whole path and must give every value back.
+Lookarounds and anchors see the surrounding path, just as they do in `resolve()`. For example, in `/article/{id:\d+(?=\.json)}.json`, the lookahead can see the `.json` suffix. The value for `id` is just the digits. Each value is first checked against its own pattern, ignoring lookarounds and anchors, which also decides whether a `/` stays as it is. The route's own pattern then checks the whole path and must give every value back.
 
 ## Optional segments
 

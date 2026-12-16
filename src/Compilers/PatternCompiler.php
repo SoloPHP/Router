@@ -20,7 +20,6 @@ use InvalidArgumentException;
  * The same pass splits the path into the parts of its URL template.
  *
  * @internal
- * @phpstan-import-type TemplateParameter from \Solo\Router\Router
  */
 final class PatternCompiler
 {
@@ -34,7 +33,7 @@ final class PatternCompiler
     private const string COMPLEX = "\2";
 
     /** Bytes that start or end a group; a path without them is static. */
-    public const string SPECIAL_CHARS = '{}[]()';
+    private const string SPECIAL_CHARS = '{}[]()';
 
     /** Conservative whitelist of regexes that cannot match "/". */
     private const string SEGMENT_SAFE = '#^(?:[\w~-]|\\\\[dws.~-]|\[-?(?:[a-z]-[a-z]|[A-Z]-[A-Z]|[0-9]-[0-9]|[\w.~]'
@@ -63,8 +62,8 @@ final class PatternCompiler
     }
 
     /**
-     * @return array{string, array<int, string>, list<string|TemplateParameter|null>} The key, parameter
-     *         names by group number, and the parts of the URL template
+     * @return array{string, array<int, string>, list<string|Parameter|null>} The key, parameter names
+     *         by group number, and the parts of the URL template
      * @throws InvalidArgumentException If the path syntax or a regex is invalid
      */
     public function compile(string $path): array
@@ -119,7 +118,7 @@ final class PatternCompiler
 
     /**
      * @param array<string, int> $params Group number by parameter name
-     * @param list<string|TemplateParameter|null> $template Parts of the URL template; null for a raw group
+     * @param list<string|Parameter|null> $template Parts of the URL template; null for a raw group
      */
     private function parse(
         string $path,
@@ -152,7 +151,7 @@ final class PatternCompiler
                     $group += $param->captures;
                     $pattern = $param->pattern;
                     $key .= $this->placeholder("({$pattern})", $this->kind($pattern, $path, $i));
-                    $template[] = $param->template();
+                    $template[] = $param;
                     break;
                 case '(':
                     $open = $i;

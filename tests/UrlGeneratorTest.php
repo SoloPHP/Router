@@ -82,6 +82,11 @@ final class UrlGeneratorTest extends TestCase
         yield 'lookahead after a literal slash' => ['download', ['file' => 'a/b'], '/download/a/b.txt'];
         yield 'each value decides its own slashes' => ['slashes', ['a' => 'x/y', 'b' => 'p/q'], '/t/x%2Fy/p/q'];
         yield 'quantified lookahead' => ['quantified', ['v' => 'x'], '/q/x/y'];
+        yield 'reference to a group in a lookahead' => ['referenced', ['x' => 11], '/r/11'];
+        yield 'reference to a group in a lookahead and a slash' => ['referenced', ['x' => 'a/a'], '/r/a%2Fa'];
+        yield 'group of a lookbehind that only the path fills' => ['repeated', ['a' => 'x', 'b' => 'xy'], '/lb/x/xy'];
+        // Its own pattern cannot check such a value alone, so its slashes are encoded
+        yield 'such a value with a slash' => ['repeated', ['a' => 'x', 'b' => 'x/y'], '/lb/x/x%2Fy'];
         yield 'lookbehind sees the final encoding of an earlier value' => [
             'preview',
             ['folder' => 'a/b', 'id' => 42],
@@ -154,6 +159,16 @@ final class UrlGeneratorTest extends TestCase
         yield 'match start cannot bypass an alternative' => ['branch', ['key' => 'b'], "parameter 'key' must match"];
         yield 'assertion must hold at the value boundary' => ['article', ['id' => '42.json'], "parameter 'id' must match"];
         yield 'value checked before the lookarounds' => ['checked', ['a' => 'q', 'b' => 'x'], "parameter 'b' must match"];
+        yield 'value that does not repeat the group of a lookbehind' => [
+            'repeated',
+            ['a' => 'x', 'b' => 'zy'],
+            "parameter 'b' must match '(?<=(\w)/)\g{-1}.*', got 'zy'",
+        ];
+        yield 'value that does not repeat a group of its lookahead' => [
+            'referenced',
+            ['x' => 'ab'],
+            "parameter 'x' must match",
+        ];
         yield 'path that resolves to other values' => [
             'ambiguous',
             ['a' => 1, 'b' => 23],
@@ -229,7 +244,7 @@ final class UrlGeneratorTest extends TestCase
         $urls->generate('archive', ['page' => 'abc']);
     }
 
-    public function testAssertionCanFollowAValueLongerThanPcreRepeatLimit(): void
+    public function testAssertionCanFollowALongValue(): void
     {
         $routes = new RouteCollector();
         $routes->get('/{prefix}/{id:(?<=/)\d+}', 'item')->name('item');
@@ -349,6 +364,8 @@ final class UrlGeneratorTest extends TestCase
         $routes->get('/m/{a:[a-z]+(?=/)}/{b:\d+$}', 'checked')->name('checked');
         $routes->get('/n/{a:\d+}{b:\d+$}', 'ambiguous')->name('ambiguous');
         $routes->get('/q/{v:x(?=/){2}}/y', 'quantified')->name('quantified');
+        $routes->get('/r/{x:(?=(.))[^/]+\g{-1}}', 'referenced')->name('referenced');
+        $routes->get('/lb/{a}/{b:(?<=(\w)/)\g{-1}.*}', 'repeated')->name('repeated');
 
         return $routes;
     }

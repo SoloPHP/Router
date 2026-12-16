@@ -69,7 +69,7 @@ final readonly class UrlGenerator
         [$parts, $regex, $groups] = $template;
         $path = [];
         $values = []; // Encoded values by name, kept for the route regex
-        $contextual = []; // Patterns with lookarounds or anchors, by name
+        $contextual = []; // Patterns with lookarounds or anchors and their regexes for a value alone, by name
         $stack = [];
         $missing = null;
         $lastValueIndex = -1;
@@ -84,11 +84,11 @@ final readonly class UrlGenerator
                 }
 
                 $lastValueIndex = count($path);
-                $path[] = $encoded = self::encode($name, $pattern, $isolated, $value);
+                $path[] = $encoded = self::encode($name, $pattern, $isolated, $isContextual, $value);
                 if ($regex !== null) {
                     $values[$name] = $encoded;
                     if ($isContextual) {
-                        $contextual[$name] = $pattern;
+                        $contextual[$name] = [$pattern, $isolated];
                     }
                 }
             } elseif ($part === '[') {
@@ -124,11 +124,17 @@ final readonly class UrlGenerator
     /**
      * Encodes a value checked alone; a "/" stays literal where the pattern accepts it.
      *
-     * @param string|null $isolated The pattern without lookarounds and anchors, anchored to the value;
-     *                              null for the default pattern, which accepts any value but an empty one
+     * @param string|null $isolated The pattern anchored to the value, with its lookarounds and anchors made
+     *                              optional; null for the default pattern, which accepts any non-empty value
+     * @param bool $contextual Whether the pattern has lookarounds or anchors; the route regex then decides
      */
-    private static function encode(string $name, string $pattern, ?string $isolated, string|int $value): string
-    {
+    private static function encode(
+        string $name,
+        string $pattern,
+        ?string $isolated,
+        bool $contextual,
+        string|int $value
+    ): string {
         $encoded = rawurlencode((string) $value);
         if ($isolated === null) {
             return $encoded === '' ? throw self::mismatch($name, $pattern, '') : $encoded;
@@ -146,7 +152,16 @@ final readonly class UrlGenerator
             }
         }
 
-        throw $result === false ? self::failed() : self::mismatch($name, $pattern, $encoded);
+        if ($result === false) {
+            throw self::failed();
+        }
+        if (!$contextual) {
+            throw self::mismatch($name, $pattern, $encoded);
+        }
+
+        // Alone the value misses what a lookaround may need around it, e.g. a group of a lookbehind.
+        // Its slashes are encoded then, as for the default pattern, and the route regex decides.
+        return $encoded;
     }
 
     /**
@@ -155,7 +170,8 @@ final readonly class UrlGenerator
      *
      * @param array<string, int> $groups Group number by parameter name
      * @param array<string, string> $values Encoded values by parameter name
-     * @param non-empty-array<string, string> $contextual Patterns with lookarounds or anchors, by name
+     * @param non-empty-array<string, array{string, string|null}> $contextual Patterns with lookarounds or
+     *                                                             anchors and their regexes for a value alone
      */
     private static function verify(string $url, string $regex, array $groups, array $values, array $contextual): string
     {
@@ -164,9 +180,11 @@ final readonly class UrlGenerator
             if ($result === false) {
                 throw self::failed();
             }
-            if (count($contextual) === 1) {
-                $name = array_key_first($contextual);
-                throw self::mismatch($name, $contextual[$name], $values[$name]);
+            // Name the first value that its own pattern rejects, or the only one that the path can reject
+            foreach ($contextual as $name => [$pattern, $isolated]) {
+                if (count($contextual) === 1 || $isolated !== null && preg_match($isolated, $values[$name]) !== 1) {
+                    throw self::mismatch($name, $pattern, $values[$name]);
+                }
             }
             $names = implode("', '", array_keys($contextual));
             throw new InvalidArgumentException(

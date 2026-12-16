@@ -30,6 +30,12 @@ final class RegexLexer
     /** Optional quantifier after a raw group. */
     private const string QUANTIFIER = '/\G(?:[?*+]|\{\d+(?:,\d*)?})[?+]?/';
 
+    /** Escapes that only assert something about a position, which a parameter's body makes optional. */
+    private const array ASSERTION_ESCAPES = ['\b', '\B', '\A', '\z', '\Z', '\G'];
+
+    /** Openers of lookarounds, which a parameter's body makes optional. */
+    private const array LOOKAROUNDS = ['(?=', '(?!', '(?<=', '(?<!'];
+
     /** @var array<string, int> Capture groups by validated regex, prefixed with "{" or "(" */
     private array $captures = [];
 
@@ -39,17 +45,18 @@ final class RegexLexer
      *
      * @param int $i Offset after the parameter's ":", or of the raw group's "("; moved past the regex
      * @param int $open Offset of the parameter's "{" or of the raw group's "("
-     * @return array{string, int, string} The regex, the number of its capture groups, and the regex
-     *                                     without lookarounds and anchors
+     * @return array{string, int, string} The regex, the number of its capture groups, and for a parameter
+     *                                     the regex with its lookarounds and anchors made optional
      * @throws InvalidArgumentException If the regex does not end, uses unsupported syntax or does not compile
      */
     public function read(string $path, int &$i, int $open): array
     {
         $parameter = $path[$open] === '{';
         $length = strlen($path);
-        $regex = $body = '';
+        $regex = '';
+        $body = null; // The regex with its lookarounds and anchors made optional, once it differs
         $depth = $braces = 0;
-        $assertion = null; // Depth of the lookaround that $body leaves out
+        $assertion = null; // Depth of the lookaround that the body makes optional
         if ($parameter) {
             $i += strspn($path, " \t\n\r\v", $i);
         }
@@ -63,89 +70,88 @@ final class RegexLexer
             }
 
             $char = $path[$i];
-            if ($char === '}' && $parameter && $braces === 0) {
+            $outside = $assertion === null;
+            $end = $char === '}' && $parameter && $braces === 0;
+            if ($end) {
                 if ($depth > 0) {
                     throw $this->unsupported($i, 'groups must open and close inside the parameter');
                 }
-                $i++;
                 $plain = rtrim($plain);
-                $regex .= $plain;
-                $body .= $assertion === null ? str_replace(['^', '$'], '', $plain) : '';
-
-                return [$regex, $this->captures($regex, true), $body];
-            }
-            $regex .= $plain;
-            $body .= $assertion === null ? str_replace(['^', '$'], '', $plain) : '';
-
-            switch ($char) {
-                case '\\':
-                    $escape = $this->escape($path, $i);
-                    $regex .= $escape;
-                    if ($assertion === null && !in_array($escape, ['\b', '\B', '\A', '\z', '\Z', '\G'], true)) {
-                        $body .= $escape;
-                    }
-                    break;
-                case '[':
-                    $class = $this->characterClass($path, $i);
-                    $regex .= $class;
-                    $body .= $assertion === null ? $class : '';
-                    break;
-                case '(':
-                    $opener = $this->groupOpener($path, $i);
-                    $opensGroup = $path[$i + $opener - 1] !== ')';
-                    if (!$opensGroup && !$parameter && $depth === 0) {
-                        throw $this->unsupported(
-                            $i,
-                            'inline options must apply to a group, e.g. (?i:...), or they would change how later '
-                            . 'routes match'
-                        );
-                    }
-                    $text = substr($path, $i, $opener);
-                    $regex .= $text;
-                    if ($assertion === null && in_array($text, ['(?=', '(?!', '(?<=', '(?<!'], true)) {
-                        $assertion = $depth;
-                    } elseif ($assertion === null) {
-                        $body .= $text;
-                    }
-                    $i += $opener;
-                    $depth += (int) $opensGroup;
-                    break;
-                case ')':
-                    if ($depth === 0) {
-                        throw $this->unsupported($i, 'groups must open and close inside the parameter');
-                    }
-                    $regex .= ')';
-                    $i++;
-                    if (--$depth === $assertion) {
-                        $assertion = null;
-                        // A quantifier on the lookaround goes with it, or it would repeat the atom before
-                        if ($parameter && preg_match(self::QUANTIFIER, $path, $match, 0, $i) === 1) {
-                            $regex .= $match[0];
-                            $i += strlen($match[0]);
+                $token = $kept = '';
+                $i++;
+            } else {
+                switch ($char) {
+                    case '\\':
+                        $token = $this->escape($path, $i);
+                        $kept = $outside && in_array($token, self::ASSERTION_ESCAPES, true) ? "(?:$token|)" : $token;
+                        break;
+                    case '[':
+                        $token = $kept = $this->characterClass($path, $i);
+                        break;
+                    case '(':
+                        $opener = $this->groupOpener($path, $i);
+                        $opensGroup = $path[$i + $opener - 1] !== ')';
+                        if (!$opensGroup && !$parameter && $depth === 0) {
+                            throw $this->unsupported(
+                                $i,
+                                'inline options must apply to a group, e.g. (?i:...), or they would change how '
+                                . 'later routes match'
+                            );
                         }
-                    } elseif ($assertion === null) {
-                        $body .= ')';
-                    }
-                    if ($depth === 0 && !$parameter) {
-                        $quantifier = preg_match(self::QUANTIFIER, $path, $match, 0, $i) === 1 ? $match[0] : '';
-                        $i += strlen($quantifier);
-                        $regex .= $quantifier;
+                        $token = $kept = substr($path, $i, $opener);
+                        if ($outside && in_array($token, self::LOOKAROUNDS, true)) {
+                            $assertion = $depth;
+                            $kept = '(?:' . $token;
+                        }
+                        $i += $opener;
+                        $depth += (int) $opensGroup;
+                        break;
+                    case ')':
+                        if ($depth === 0) {
+                            throw $this->unsupported($i, 'groups must open and close inside the parameter');
+                        }
+                        $token = $kept = ')';
+                        $i++;
+                        if (--$depth === $assertion) {
+                            $assertion = null;
+                            $kept = ')|)';
+                        }
+                        // A raw group ends with its quantifier
+                        $end = $depth === 0 && !$parameter;
+                        if ($end) {
+                            $quantifier = preg_match(self::QUANTIFIER, $path, $match, 0, $i) === 1 ? $match[0] : '';
+                            $i += strlen($quantifier);
+                            $token .= $quantifier;
+                            $kept .= $quantifier;
+                        }
+                        break;
+                    case '{':
+                    case '}':
+                        // A parameter ends at a "}" that closes no "{" of its regex
+                        $braces += $char === '{' ? 1 : -1;
+                        $token = $kept = $char;
+                        $i++;
+                        break;
+                    default:
+                        $token = $kept = '\#';
+                        $i++;
+                }
+            }
 
-                        return [$regex, $this->captures($regex, false), $body . $quantifier];
-                    }
-                    break;
-                case '{':
-                case '}':
-                    // A parameter ends at a "}" that closes no "{" of its regex
-                    $braces += $char === '{' ? 1 : -1;
-                    $regex .= $char;
-                    $body .= $assertion === null ? $char : '';
-                    $i++;
-                    break;
-                default:
-                    $regex .= '\#';
-                    $body .= $assertion === null ? '\#' : '';
-                    $i++;
+            // An assertion that may pass is an empty alternative: groups stay, and so does a quantifier after it.
+            // The body copies the regex from its first token that differs.
+            $kept = ($outside ? str_replace(['^', '$'], ['(?:^|)', '(?:$|)'], $plain) : $plain) . $kept;
+            $token = $plain . $token;
+            if ($body === null && $kept !== $token) {
+                $body = $regex;
+            }
+            $regex .= $token;
+            if ($body !== null) {
+                $body .= $kept;
+            }
+
+            if ($end) {
+                return [$regex, $this->captures($regex, $parameter), $body ?? $regex];
             }
         }
     }

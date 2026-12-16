@@ -7,7 +7,7 @@ namespace Solo\Router\Compilers;
 use InvalidArgumentException;
 
 /**
- * A path parameter, read the same way for matching and URL generation.
+ * A path parameter, read by PatternCompiler for the route regex and the URL template.
  *
  * @internal
  * @phpstan-import-type TemplateParameter from \Solo\Router\Router
@@ -16,8 +16,11 @@ final readonly class Parameter
 {
     public const string DEFAULT_PATTERN = '[^/]+';
 
+    /** Whether the pattern has lookarounds or anchors, which see the rest of the path */
+    public bool $contextual;
+
     /**
-     * @param string $body The pattern without lookarounds and anchors, which see the rest of the path
+     * @param string $body The pattern with its lookarounds and anchors made optional
      */
     private function __construct(
         public string $name,
@@ -25,6 +28,7 @@ final readonly class Parameter
         public int $captures,
         private string $body
     ) {
+        $this->contextual = $body !== $pattern;
     }
 
     /** Reads a parameter starting at "{" and advances $i past its closing "}". */
@@ -53,8 +57,8 @@ final readonly class Parameter
     }
 
     /**
-     * Describes the parameter for URL generation. A value is checked alone against the pattern
-     * without lookarounds and anchors, which also decides whether its slashes stay literal.
+     * Describes the parameter for URL generation. A value is checked alone against the pattern with its
+     * lookarounds and anchors made optional, which also decides whether its slashes stay literal.
      *
      * @return TemplateParameter
      */
@@ -64,13 +68,6 @@ final readonly class Parameter
             return [$this->name, $this->pattern, null, false];
         }
 
-        $contextual = $this->body !== $this->pattern;
-        $isolated = "#^(?:{$this->body})$#D";
-        // Removing an assertion can leave a regex that does not compile; the route regex then decides alone
-        if ($contextual && @preg_match($isolated, '') === false) {
-            $isolated = '##';
-        }
-
-        return [$this->name, $this->pattern, $isolated, $contextual];
+        return [$this->name, $this->pattern, "#^(?:{$this->body})$#D", $this->contextual];
     }
 }
