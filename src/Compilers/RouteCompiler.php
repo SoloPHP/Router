@@ -34,13 +34,14 @@ final class RouteCompiler
             if (PatternCompiler::isStatic($path)) {
                 $earlier = $static[$path][$method] ?? null;
                 $static[$path][$method] = $routeId;
-                $key = null;
+                $compiled = null;
             } else {
                 try {
-                    [$key, $params[$routeId], $parts] = $patterns[$path] ??= $compiler->compile($path);
+                    $compiled = $patterns[$path] ??= $compiler->compile($path);
                 } catch (InvalidArgumentException $e) {
                     throw new InvalidArgumentException("Route '$method $path' {$e->getMessage()}", 0, $e);
                 }
+                [$key, $params[$routeId]] = $compiled;
                 $earlier = $keys[$method][$key] ?? null;
                 $keys[$method][$key] = $routeId;
             }
@@ -59,9 +60,9 @@ final class RouteCompiler
                     throw new InvalidArgumentException("Route with name '$name' already exists");
                 }
                 $names[$name] = $routeId;
-                $templates[$name] = $key === null
+                $templates[$name] = $compiled === null
                     ? [[$path], null, []]
-                    : $this->urlTemplate($compiler, $parts, $key, $params[$routeId]);
+                    : $this->urlTemplate($compiler, ...$compiled);
             }
 
             $routes[] = [
@@ -85,12 +86,12 @@ final class RouteCompiler
     }
 
     /**
-     * @param list<string|Parameter|null> $parts
      * @param string $key The key of the dynamic path
      * @param array<int, string> $names Parameter name by group number
+     * @param list<string|Parameter|null> $parts
      * @return UrlTemplate
      */
-    private function urlTemplate(PatternCompiler $compiler, array $parts, string $key, array $names): array
+    private function urlTemplate(PatternCompiler $compiler, string $key, array $names, array $parts): array
     {
         $template = [];
         $contextual = false;

@@ -33,4 +33,4 @@ Returns the path of the route with its parameters filled in, followed by `?` and
 - an optional segment `[...]` is generated only if a parameter in it has a value, and its other parameters are then required;
 - a path left empty, e.g. by `[/]` without a value for an optional prefix, becomes `/`.
 
-Throws `InvalidArgumentException` if no route has the name, if a parameter is missing, unknown, or does not match its pattern, or if the path contains a raw regex group `(...)`. Throws `RuntimeException` if PCRE fails while checking a value, e.g. on the backtracking limit, as `resolve()` does.
+Throws `InvalidArgumentException` if no route has the name, if a parameter is missing, unknown, or does not match its pattern, or if the path contains a raw regex group `(...)`. For routes with lookarounds or anchors it also throws if the route's pattern rejects the final path or would read different parameter values. Throws `RuntimeException` if PCRE fails while checking a value, e.g. on the backtracking limit, as `resolve()` does.

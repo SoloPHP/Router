@@ -212,6 +212,56 @@ final class UrlGeneratorTest extends TestCase
         $urls->generate('data', ['id' => 0, 'format' => 'json']);
     }
 
+    public function testOmittedLanguageCannotConsumePartOfTheSlug(): void
+    {
+        $routes = new RouteCollector();
+        $routes->get('/docs[/{lang:[a-z]{2}(?=/)}]/{slug:.+}', 'docs')->name('docs');
+        $router = $routes->build();
+        $urls = new UrlGenerator($router);
+
+        $this->assertSame('/docs/guide/start', $urls->generate('docs', ['slug' => 'guide/start']));
+        $this->assertSame('/docs/en/start', $urls->generate('docs', ['lang' => 'en', 'slug' => 'start']));
+        $this->assertSame(['lang' => 'en', 'slug' => 'start'], $router->resolve('GET', '/docs/en/start')->params);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("the path '/docs/en/start' would resolve 'slug' to 'start'");
+        $urls->generate('docs', ['lang' => null, 'slug' => 'en/start']);
+    }
+
+    public function testAnOmittedParameterCannotCaptureAnOptionalLiteral(): void
+    {
+        $routes = new RouteCollector();
+        $routes->get('/files[/{lang:[a-z]+(?=/)}][/index{suffix:.*}]/show', 'files')->name('files');
+        $urls = new UrlGenerator($routes->build());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("the path '/files/index/show' would resolve 'lang' to 'index'");
+        $urls->generate('files', ['suffix' => '']);
+    }
+
+    public function testAnEmptyPathIsCheckedAsTheSlashReturnedByGenerate(): void
+    {
+        $routes = new RouteCollector();
+        $routes->get('{empty:^$}', 'empty')->name('empty');
+        $urls = new UrlGenerator($routes->build());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("parameter 'empty' must match '^$'");
+        $urls->generate('empty', ['empty' => '']);
+    }
+
+    public function testTheRootSlashCannotFillAnOmittedParameter(): void
+    {
+        $routes = new RouteCollector();
+        $routes->get('[{path:.+$}]', 'file')->name('file');
+        $urls = new UrlGenerator($routes->build());
+
+        $this->assertSame('/', $urls->generate('file', ['path' => '/']));
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("the path '/' would resolve 'path' to '/'");
+        $urls->generate('file');
+    }
+
     public function testTemplateIsScopedToTheRouteAndKeepsNoParameterValues(): void
     {
         $first = new RouteCollector();

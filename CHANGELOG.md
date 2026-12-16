@@ -6,6 +6,7 @@
 
 - Lookarounds and anchors in parameter patterns see the whole path, as they do in `resolve()`. `/article/{id:\d+(?=\.json)}.json` now generates `/article/42.json`; 4.1.0 checked each value alone and rejected it. Each value is checked against its pattern, ignoring lookarounds and anchors, which also decides whether a `/` stays as it is, and the route's own pattern then checks the whole path.
 - For a route with lookarounds or anchors, a path that `resolve()` would not give back throws `InvalidArgumentException` instead of being returned: e.g. `/anchored/42` for `/anchored/{id:^\d+$}`, whose anchor can never match there, or `/n/123` for `/n/{a:\d+}{b:\d+$}` with `a = 1` and `b = 23`, which would resolve to `a = 12`.
+- The check uses the final path, including the fallback `/` for an empty path. It also catches an omitted optional parameter taking part of another value, even when only the omitted parameter has a lookaround or anchor.
 - An empty string fills a nested optional segment and the segments around it: `/files[/index[{suffix:.*}]]` with `suffix = ''` generates `/files/index` instead of `/files`.
 - A PCRE failure while checking a value, e.g. on the backtracking limit, throws `RuntimeException`, as `resolve()` does, instead of an `InvalidArgumentException` that says the value does not match.
 

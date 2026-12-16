@@ -22,7 +22,7 @@ use InvalidArgumentException;
 final class RegexLexer
 {
     /** Characters the lexer reads outside a class; all others are literal to it. */
-    private const string SPECIAL = '\\[(){}#';
+    private const string SPECIAL = '\\[(){}#^$';
 
     /** Inline options that change neither how PCRE reads a regex nor anything outside a group. */
     private const string OPTIONS = 'imnsU^-';
@@ -30,8 +30,8 @@ final class RegexLexer
     /** Optional quantifier after a raw group. */
     private const string QUANTIFIER = '/\G(?:[?*+]|\{\d+(?:,\d*)?})[?+]?/';
 
-    /** Escapes that only assert something about a position, which a parameter's body makes optional. */
-    private const array ASSERTION_ESCAPES = ['\b', '\B', '\A', '\z', '\Z', '\G'];
+    /** Assertions about a position, which a parameter's body makes optional. */
+    private const array ANCHORS = ['^', '$', '\b', '\B', '\A', '\z', '\Z', '\G'];
 
     /** Openers of lookarounds, which a parameter's body makes optional. */
     private const array LOOKAROUNDS = ['(?=', '(?!', '(?<=', '(?<!'];
@@ -70,23 +70,28 @@ final class RegexLexer
             }
 
             $char = $path[$i];
-            $outside = $assertion === null;
+            $outside = $parameter && $assertion === null;
+            $replacement = null;
             $end = $char === '}' && $parameter && $braces === 0;
             if ($end) {
                 if ($depth > 0) {
                     throw $this->unsupported($i, 'groups must open and close inside the parameter');
                 }
                 $plain = rtrim($plain);
-                $token = $kept = '';
+                $token = '';
                 $i++;
             } else {
                 switch ($char) {
+                    case '^':
+                    case '$':
                     case '\\':
-                        $token = $this->escape($path, $i);
-                        $kept = $outside && in_array($token, self::ASSERTION_ESCAPES, true) ? "(?:$token|)" : $token;
+                        $token = $char === '\\' ? $this->escape($path, $i) : $path[$i++];
+                        if ($outside && in_array($token, self::ANCHORS, true)) {
+                            $replacement = "(?:$token|)";
+                        }
                         break;
                     case '[':
-                        $token = $kept = $this->characterClass($path, $i);
+                        $token = $this->characterClass($path, $i);
                         break;
                     case '(':
                         $opener = $this->groupOpener($path, $i);
@@ -98,10 +103,10 @@ final class RegexLexer
                                 . 'later routes match'
                             );
                         }
-                        $token = $kept = substr($path, $i, $opener);
+                        $token = substr($path, $i, $opener);
                         if ($outside && in_array($token, self::LOOKAROUNDS, true)) {
                             $assertion = $depth;
-                            $kept = '(?:' . $token;
+                            $replacement = '(?:' . $token;
                         }
                         $i += $opener;
                         $depth += (int) $opensGroup;
@@ -110,11 +115,11 @@ final class RegexLexer
                         if ($depth === 0) {
                             throw $this->unsupported($i, 'groups must open and close inside the parameter');
                         }
-                        $token = $kept = ')';
+                        $token = ')';
                         $i++;
                         if (--$depth === $assertion) {
                             $assertion = null;
-                            $kept = ')|)';
+                            $replacement = ')|)';
                         }
                         // A raw group ends with its quantifier
                         $end = $depth === 0 && !$parameter;
@@ -122,32 +127,29 @@ final class RegexLexer
                             $quantifier = preg_match(self::QUANTIFIER, $path, $match, 0, $i) === 1 ? $match[0] : '';
                             $i += strlen($quantifier);
                             $token .= $quantifier;
-                            $kept .= $quantifier;
                         }
                         break;
                     case '{':
                     case '}':
                         // A parameter ends at a "}" that closes no "{" of its regex
                         $braces += $char === '{' ? 1 : -1;
-                        $token = $kept = $char;
+                        $token = $char;
                         $i++;
                         break;
                     default:
-                        $token = $kept = '\#';
+                        $token = '\#';
                         $i++;
                 }
             }
 
             // An assertion that may pass is an empty alternative: groups stay, and so does a quantifier after it.
             // The body copies the regex from its first token that differs.
-            $kept = ($outside ? str_replace(['^', '$'], ['(?:^|)', '(?:$|)'], $plain) : $plain) . $kept;
-            $token = $plain . $token;
-            if ($body === null && $kept !== $token) {
+            if ($body === null && $replacement !== null) {
                 $body = $regex;
             }
-            $regex .= $token;
+            $regex .= $plain . $token;
             if ($body !== null) {
-                $body .= $kept;
+                $body .= $plain . ($replacement ?? $token);
             }
 
             if ($end) {

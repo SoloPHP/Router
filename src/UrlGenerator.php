@@ -15,6 +15,7 @@ use RuntimeException;
  * The result is a path: a base path or a host is up to the application.
  *
  * @phpstan-import-type UrlTemplate from Router
+ * @phpstan-import-type TemplateParameter from Router
  */
 final readonly class UrlGenerator
 {
@@ -49,9 +50,6 @@ final readonly class UrlGenerator
             throw new RuntimeException("Cannot generate a URL for route '$name': {$e->getMessage()}", 0, $e);
         }
 
-        if ($path === '') {
-            $path = '/';
-        }
         if ($query === []) {
             return $path;
         }
@@ -67,15 +65,14 @@ final readonly class UrlGenerator
     private static function fill(array $template, array $params): string
     {
         [$parts, $regex, $groups] = $template;
-        $path = [];
-        $values = []; // Encoded values by name, kept for the route regex
-        $contextual = []; // Patterns with lookarounds or anchors and their regexes for a value alone, by name
+        $path = '';
+        $values = []; // Encoded values by name, kept only when the whole route needs checking
         $stack = [];
         $missing = null;
-        $lastValueIndex = -1;
+        $filled = 0;
         foreach ($parts as $part) {
             if (is_array($part)) {
-                [$name, $pattern, $isolated, $isContextual] = $part;
+                $name = $part[0];
                 $value = $params[$name] ?? null;
                 unset($params[$name]);
                 if ($value === null) {
@@ -83,29 +80,27 @@ final readonly class UrlGenerator
                     continue;
                 }
 
-                $lastValueIndex = count($path);
-                $path[] = $encoded = self::encode($name, $pattern, $isolated, $isContextual, $value);
+                $encoded = self::encode($part, $value);
+                $path .= $encoded;
+                $filled++;
                 if ($regex !== null) {
                     $values[$name] = $encoded;
-                    if ($isContextual) {
-                        $contextual[$name] = [$pattern, $isolated];
-                    }
                 }
             } elseif ($part === '[') {
-                $stack[] = [count($path), $missing];
+                $stack[] = [strlen($path), $filled, $missing];
             } elseif ($part === ']') {
-                /** @var array{int, ?string} $frame The compiler pairs every "]" with a "[" */
+                /** @var array{int, int, ?string} $frame The compiler pairs every "]" with a "[" */
                 $frame = array_pop($stack);
-                [$start, $previousMissing] = $frame;
-                // A nested value also keeps its enclosing segments.
-                if ($lastValueIndex < $start) {
-                    $path = array_slice($path, 0, $start);
+                [$start, $previousFilled, $previousMissing] = $frame;
+                // Even an empty value in a nested segment keeps its enclosing segments.
+                if ($filled === $previousFilled) {
+                    $path = substr($path, 0, $start);
                     $missing = $previousMissing;
                 }
             } elseif ($part === null) {
                 throw new InvalidArgumentException('its path has a raw regex group, which no parameter can fill');
             } else {
-                $path[] = $part;
+                $path .= $part;
             }
         }
 
@@ -117,89 +112,113 @@ final readonly class UrlGenerator
             throw new InvalidArgumentException("it has no parameter '$unknown'; pass query values in \$query");
         }
 
-        $url = implode('', $path);
-        return $regex === null || $contextual === [] ? $url : self::verify($url, $regex, $groups, $values, $contextual);
+        if ($path === '') {
+            $path = '/';
+        }
+        if ($regex !== null) {
+            self::verify($path, $regex, $groups, $values, $parts);
+        }
+
+        return $path;
     }
 
-    /**
-     * Encodes a value checked alone; a "/" stays literal where the pattern accepts it.
-     *
-     * @param string|null $isolated The pattern anchored to the value, with its lookarounds and anchors made
-     *                              optional; null for the default pattern, which accepts any non-empty value
-     * @param bool $contextual Whether the pattern has lookarounds or anchors; the route regex then decides
-     */
-    private static function encode(
-        string $name,
-        string $pattern,
-        ?string $isolated,
-        bool $contextual,
-        string|int $value
-    ): string {
+    /** @param TemplateParameter $part */
+    private static function encode(array $part, string|int $value): string
+    {
+        [$name, $pattern, $isolated, $contextual] = $part;
         $encoded = rawurlencode((string) $value);
         if ($isolated === null) {
             return $encoded === '' ? throw self::mismatch($name, $pattern, '') : $encoded;
         }
 
         $literal = str_replace('%2F', '/', $encoded);
-        $result = preg_match($isolated, $literal);
-        if ($result === 1) {
+        if (self::matches($isolated, $literal)) {
             return $literal;
         }
-        if ($result === 0 && $literal !== $encoded) {
-            $result = preg_match($isolated, $encoded);
-            if ($result === 1) {
-                return $encoded;
-            }
+
+        // A lookbehind may capture text outside the value. Let the route decide in that case.
+        if ($contextual || ($literal !== $encoded && self::matches($isolated, $encoded))) {
+            return $encoded;
         }
 
-        if ($result === false) {
-            throw self::failed();
-        }
-        if (!$contextual) {
-            throw self::mismatch($name, $pattern, $encoded);
-        }
+        throw self::mismatch($name, $pattern, $encoded);
+    }
 
-        // Alone the value misses what a lookaround may need around it, e.g. a group of a lookbehind.
-        // Its slashes are encoded then, as for the default pattern, and the route regex decides.
-        return $encoded;
+    private static function matches(string $regex, string $value): bool
+    {
+        return match (preg_match($regex, $value)) {
+            1 => true,
+            0 => false,
+            false => throw self::failed(),
+        };
     }
 
     /**
-     * Lookarounds and anchors are checked once, with the route's own regex, as resolve() matches it,
-     * and the route must give every value back.
+     * An omitted optional parameter can still capture part of a supplied value.
      *
      * @param array<string, int> $groups Group number by parameter name
      * @param array<string, string> $values Encoded values by parameter name
-     * @param non-empty-array<string, array{string, string|null}> $contextual Patterns with lookarounds or
-     *                                                             anchors and their regexes for a value alone
+     * @param list<string|TemplateParameter|null> $parts
      */
-    private static function verify(string $url, string $regex, array $groups, array $values, array $contextual): string
+    private static function verify(string $url, string $regex, array $groups, array $values, array $parts): void
     {
         $result = preg_match($regex, $url, $match);
-        if ($result !== 1) {
-            if ($result === false) {
-                throw self::failed();
-            }
-            // Name the first value that its own pattern rejects, or the only one that the path can reject
-            foreach ($contextual as $name => [$pattern, $isolated]) {
-                if (count($contextual) === 1 || $isolated !== null && preg_match($isolated, $values[$name]) !== 1) {
-                    throw self::mismatch($name, $pattern, $values[$name]);
-                }
-            }
-            $names = implode("', '", array_keys($contextual));
-            throw new InvalidArgumentException(
-                "its pattern does not match '$url'; check the lookarounds and anchors of '$names'"
-            );
+        if ($result === false) {
+            throw self::failed();
         }
-        foreach ($values as $name => $value) {
-            $resolved = $match[$groups[$name]] ?? '';
-            if ($resolved !== $value) {
-                $resolved = rawurldecode($resolved);
-                throw new InvalidArgumentException("the path '$url' would resolve '$name' to '$resolved'");
-            }
+        if ($result === 0) {
+            throw self::pathMismatch($url, $parts, $values);
         }
 
-        return $url;
+        $changed = null;
+        foreach ($groups as $name => $group) {
+            if (($match[$group] ?? '') === ($values[$name] ?? '')) {
+                continue;
+            }
+            // Report a changed input before a capture the caller did not supply.
+            $changed = $name;
+            if (isset($values[$name])) {
+                break;
+            }
+        }
+        if ($changed !== null) {
+            $resolved = rawurldecode($match[$groups[$changed]] ?? '');
+            throw new InvalidArgumentException("the path '$url' would resolve '$changed' to '$resolved'");
+        }
+    }
+
+    /**
+     * @param list<string|TemplateParameter|null> $parts
+     * @param array<string, string> $values
+     */
+    private static function pathMismatch(string $url, array $parts, array $values): InvalidArgumentException
+    {
+        $patterns = [];
+        foreach ($parts as $part) {
+            if (!is_array($part)) {
+                continue;
+            }
+            [$name, $pattern, $isolated, $isContextual] = $part;
+            if (!$isContextual || !isset($values[$name])) {
+                continue;
+            }
+            if ($isolated !== null && !self::matches($isolated, $values[$name])) {
+                return self::mismatch($name, $pattern, $values[$name]);
+            }
+            $patterns[$name] = $pattern;
+        }
+        if ($patterns === []) {
+            return new InvalidArgumentException("its pattern does not match '$url'");
+        }
+        if (count($patterns) === 1) {
+            $name = array_key_first($patterns);
+            return self::mismatch($name, $patterns[$name], $values[$name]);
+        }
+
+        $names = implode("', '", array_keys($patterns));
+        return new InvalidArgumentException(
+            "its pattern does not match '$url'; check the lookarounds and anchors of '$names'"
+        );
     }
 
     /** A PCRE failure, e.g. on the backtracking limit, must not pass for a value that does not match. */
