@@ -20,15 +20,15 @@ final readonly class Parameter
     public bool $contextual;
 
     /**
-     * @param string $body The pattern with its lookarounds and anchors made optional
+     * @param string|null $body The pattern with its lookarounds and anchors made optional, if it has any
      */
     private function __construct(
         public string $name,
         public string $pattern,
-        public int $captures,
-        private string $body
+        public int $captures = 0,
+        private ?string $body = null
     ) {
-        $this->contextual = $body !== $pattern;
+        $this->contextual = $body !== null;
     }
 
     /** Reads a parameter starting at "{" and advances $i past its closing "}". */
@@ -45,7 +45,7 @@ final readonly class Parameter
             throw new InvalidArgumentException("has an invalid parameter name '{$name}'");
         }
         if ($path[$end] === '}') {
-            return new self($name, self::DEFAULT_PATTERN, 0, self::DEFAULT_PATTERN);
+            return new self($name, self::DEFAULT_PATTERN);
         }
 
         [$pattern, $captures, $body] = $lexer->read($path, $i, $open);
@@ -64,10 +64,9 @@ final readonly class Parameter
      */
     public function template(): array
     {
-        if ($this->pattern === self::DEFAULT_PATTERN) {
-            return [$this->name, $this->pattern, null, false];
-        }
+        $regex = $this->body ?? $this->pattern;
+        $isolated = $this->pattern === self::DEFAULT_PATTERN ? null : "#^(?:$regex)$#D";
 
-        return [$this->name, $this->pattern, "#^(?:{$this->body})$#D", $this->contextual];
+        return [$this->name, $this->pattern, $isolated, $this->contextual];
     }
 }

@@ -159,6 +159,7 @@ final class UrlGeneratorTest extends TestCase
         yield 'match start cannot bypass an alternative' => ['branch', ['key' => 'b'], "parameter 'key' must match"];
         yield 'assertion must hold at the value boundary' => ['article', ['id' => '42.json'], "parameter 'id' must match"];
         yield 'value checked before the lookarounds' => ['checked', ['a' => 'q', 'b' => 'x'], "parameter 'b' must match"];
+        yield 'path that the regex of the route rejects' => ['rootDigits', [], "its pattern does not match '/'"];
         yield 'value that does not repeat the group of a lookbehind' => [
             'repeated',
             ['a' => 'x', 'b' => 'zy'],
@@ -178,6 +179,11 @@ final class UrlGeneratorTest extends TestCase
             'tasks.show',
             ['id' => 5, 'page' => 2],
             "Cannot generate a URL for route 'tasks.show': it has no parameter 'page'; pass query values in \$query",
+        ];
+        yield 'only known nulls count as omitted' => [
+            'archive',
+            ['year' => 2026, 'month' => null, 'page' => null, 'sort' => 'new'],
+            "it has no parameter 'page'",
         ];
         yield 'parameter of a static route' => ['tasks.index', ['id' => 5], "it has no parameter 'id'"];
         yield 'raw regex group' => [
@@ -415,6 +421,7 @@ final class UrlGeneratorTest extends TestCase
         $routes->get('/n/{a:\d+}{b:\d+$}', 'ambiguous')->name('ambiguous');
         $routes->get('/q/{v:x(?=/){2}}/y', 'quantified')->name('quantified');
         $routes->get('/r/{x:(?=(.))[^/]+\g{-1}}', 'referenced')->name('referenced');
+        $routes->get('[/{x:\d+$}]', 'rootDigits')->name('rootDigits');
         $routes->get('/lb/{a}/{b:(?<=(\w)/)\g{-1}.*}', 'repeated')->name('repeated');
 
         return $routes;

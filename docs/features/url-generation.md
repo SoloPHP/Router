@@ -64,6 +64,8 @@ $urls->generate('home');                   // '/'
 $urls->generate('home', ['lang' => 'en']); // '/en'
 ```
 
+For routes without lookarounds or anchors, the generator checks each value separately. Make sure a parameter cannot consume the separator of an optional segment. For example, `/files/{slug}[.{format}]` generates `/files/report.json` for `slug = report` and `format = json`, but `resolve()` reads the whole `report.json` as the slug. Use `/files/{slug:[^/.]+}[.{format}]` when slugs cannot contain dots.
+
 ## Errors
 
 `generate()` throws `InvalidArgumentException` when:

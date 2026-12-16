@@ -34,7 +34,8 @@ final readonly class UrlGenerator
      * @param array<string, string|int|null> $params Values by parameter name; null counts as no value
      * @param array<mixed> $query Encoded by http_build_query() as RFC 3986 requires
      * @throws InvalidArgumentException If no route has the name, a parameter is missing, unknown or does
-     *                                  not match its pattern, or the path has a raw regex group
+     *                                  not match its pattern, the path has a raw regex group, or the regex
+     *                                  of a route with lookarounds or anchors does not give the values back
      * @throws RuntimeException If PCRE fails while checking a value, e.g. on the backtracking limit
      */
     public function generate(string $name, array $params = [], array $query = []): string
@@ -74,8 +75,8 @@ final readonly class UrlGenerator
             if (is_array($part)) {
                 $name = $part[0];
                 $value = $params[$name] ?? null;
-                unset($params[$name]);
                 if ($value === null) {
+                    unset($params[$name]); // A known null counts as omitted.
                     $missing ??= $name;
                     continue;
                 }
@@ -107,8 +108,10 @@ final readonly class UrlGenerator
         if ($missing !== null) {
             throw new InvalidArgumentException("parameter '$missing' is missing");
         }
-        if ($params !== []) {
-            $unknown = array_key_first($params);
+        // Parameter names are unique. Only an extra key requires a search.
+        if ($params !== [] && $filled !== count($params)) {
+            $unknownNames = array_diff(array_keys($params), array_column($parts, 0));
+            $unknown = reset($unknownNames);
             throw new InvalidArgumentException("it has no parameter '$unknown'; pass query values in \$query");
         }
 
@@ -132,11 +135,16 @@ final readonly class UrlGenerator
         }
 
         $literal = str_replace('%2F', '/', $encoded);
-        if (self::matches($isolated, $literal)) {
+        $result = preg_match($isolated, $literal);
+        if ($result === 1) {
             return $literal;
         }
+        if ($result === false) {
+            throw self::failed();
+        }
 
-        // A lookbehind may capture text outside the value. Let the route decide in that case.
+        // Alone a value may fail where the path passes, e.g. when it repeats a group of an assertion:
+        // the route regex decides then
         if ($contextual || ($literal !== $encoded && self::matches($isolated, $encoded))) {
             return $encoded;
         }
@@ -154,7 +162,8 @@ final readonly class UrlGenerator
     }
 
     /**
-     * An omitted optional parameter can still capture part of a supplied value.
+     * Checks the final path with the route's own regex, as resolve() does: the regex must match it, give
+     * every supplied value back, and capture nothing for an omitted parameter.
      *
      * @param array<string, int> $groups Group number by parameter name
      * @param array<string, string> $values Encoded values by parameter name
@@ -167,7 +176,7 @@ final readonly class UrlGenerator
             throw self::failed();
         }
         if ($result === 0) {
-            throw self::pathMismatch($url, $parts, $values);
+            throw self::pathMismatch($url, $values, $parts);
         }
 
         $changed = null;
@@ -188,37 +197,34 @@ final readonly class UrlGenerator
     }
 
     /**
-     * @param list<string|TemplateParameter|null> $parts
+     * Names the first value that its own pattern rejects, or the only one whose lookarounds or anchors
+     * the path can fail.
+     *
      * @param array<string, string> $values
+     * @param list<string|TemplateParameter|null> $parts
      */
-    private static function pathMismatch(string $url, array $parts, array $values): InvalidArgumentException
+    private static function pathMismatch(string $url, array $values, array $parts): InvalidArgumentException
     {
-        $patterns = [];
+        $contextual = [];
         foreach ($parts as $part) {
             if (!is_array($part)) {
                 continue;
             }
-            [$name, $pattern, $isolated, $isContextual] = $part;
-            if (!$isContextual || !isset($values[$name])) {
-                continue;
+            [$name, , , $isContextual] = $part;
+            if ($isContextual && isset($values[$name])) {
+                $contextual[$name] = $part;
             }
-            if ($isolated !== null && !self::matches($isolated, $values[$name])) {
-                return self::mismatch($name, $pattern, $values[$name]);
-            }
-            $patterns[$name] = $pattern;
-        }
-        if ($patterns === []) {
-            return new InvalidArgumentException("its pattern does not match '$url'");
-        }
-        if (count($patterns) === 1) {
-            $name = array_key_first($patterns);
-            return self::mismatch($name, $patterns[$name], $values[$name]);
         }
 
-        $names = implode("', '", array_keys($patterns));
-        return new InvalidArgumentException(
-            "its pattern does not match '$url'; check the lookarounds and anchors of '$names'"
-        );
+        foreach ($contextual as $name => [, $pattern, $isolated]) {
+            if (count($contextual) === 1 || ($isolated !== null && !self::matches($isolated, $values[$name]))) {
+                return self::mismatch($name, $pattern, $values[$name]);
+            }
+        }
+
+        $names = implode("', '", array_keys($contextual));
+        $hint = $names === '' ? '' : "; check the lookarounds and anchors of '$names'";
+        return new InvalidArgumentException("its pattern does not match '$url'$hint");
     }
 
     /** A PCRE failure, e.g. on the backtracking limit, must not pass for a value that does not match. */

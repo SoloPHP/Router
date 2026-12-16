@@ -45,8 +45,8 @@ final class RegexLexer
      *
      * @param int $i Offset after the parameter's ":", or of the raw group's "("; moved past the regex
      * @param int $open Offset of the parameter's "{" or of the raw group's "("
-     * @return array{string, int, string} The regex, the number of its capture groups, and for a parameter
-     *                                     the regex with its lookarounds and anchors made optional
+     * @return array{string, int, ?string} The regex, the number of its capture groups, and for a parameter
+     *                                      with lookarounds or anchors, the regex with them made optional
      * @throws InvalidArgumentException If the regex does not end, uses unsupported syntax or does not compile
      */
     public function read(string $path, int &$i, int $open): array
@@ -153,7 +153,7 @@ final class RegexLexer
             }
 
             if ($end) {
-                return [$regex, $this->captures($regex, $parameter), $body ?? $regex];
+                return [$regex, $this->captures($regex, $parameter), $body];
             }
         }
     }
