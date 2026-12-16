@@ -20,7 +20,7 @@ export default defineConfig({
       { text: 'Guide', link: '/guide/installation' },
       { text: 'Features', link: '/features/parameters' },
       { text: 'API', link: '/api/route-collector' },
-      { text: 'v4.1.0', link: '/guide/migration-v4' },
+      { text: 'v4.2.0', link: '/guide/migration-v4' },
       {
         text: 'Links',
         items: [
