@@ -1,5 +1,5 @@
 {
-    "recorded_at_utc": "2026-10-25T06:20:44+00:00",
+    "recorded_at_utc": "2026-12-16T07:17:24+00:00",
     "unit": "microseconds per lookup, median",
     "runs": 7,
     "lookups_per_run": 10000,
@@ -18,505 +18,505 @@
             "layout": "separate",
             "routes": 100,
             "profile": "static",
-            "solo": 0.18
+            "solo": 0.163
         },
         {
             "layout": "separate",
-            "routes": 100,
-            "profile": "dynamic",
-            "solo": 0.764
-        },
-        {
-            "layout": "separate",
-            "routes": 100,
-            "profile": "mixed",
-            "solo": 0.485
-        },
-        {
-            "layout": "separate",
-            "routes": 100,
-            "profile": "last",
-            "solo": 1.091
-        },
-        {
-            "layout": "separate",
-            "routes": 100,
-            "profile": "miss",
-            "solo": 1.869
-        },
-        {
-            "layout": "separate",
-            "routes": 100,
-            "profile": "405",
-            "solo": 1.102
-        },
-        {
-            "layout": "separate",
-            "routes": 100,
-            "profile": "head",
-            "solo": 0.777
-        },
-        {
-            "layout": "separate",
-            "routes": 1000,
-            "profile": "static",
-            "solo": 0.192
-        },
-        {
-            "layout": "separate",
-            "routes": 1000,
-            "profile": "dynamic",
-            "solo": 4.696
-        },
-        {
-            "layout": "separate",
-            "routes": 1000,
-            "profile": "mixed",
-            "solo": 2.404
-        },
-        {
-            "layout": "separate",
-            "routes": 1000,
-            "profile": "last",
-            "solo": 8.634
-        },
-        {
-            "layout": "separate",
-            "routes": 1000,
-            "profile": "miss",
-            "solo": 16.822
-        },
-        {
-            "layout": "separate",
-            "routes": 1000,
-            "profile": "405",
-            "solo": 8.675
-        },
-        {
-            "layout": "separate",
-            "routes": 1000,
-            "profile": "head",
-            "solo": 4.627
-        },
-        {
-            "layout": "shared",
-            "routes": 100,
-            "profile": "static",
-            "solo": 0.177
-        },
-        {
-            "layout": "shared",
             "routes": 100,
             "profile": "dynamic",
             "solo": 0.756
         },
         {
+            "layout": "separate",
+            "routes": 100,
+            "profile": "mixed",
+            "solo": 0.556
+        },
+        {
+            "layout": "separate",
+            "routes": 100,
+            "profile": "last",
+            "solo": 1.101
+        },
+        {
+            "layout": "separate",
+            "routes": 100,
+            "profile": "miss",
+            "solo": 1.852
+        },
+        {
+            "layout": "separate",
+            "routes": 100,
+            "profile": "405",
+            "solo": 1.08
+        },
+        {
+            "layout": "separate",
+            "routes": 100,
+            "profile": "head",
+            "solo": 0.758
+        },
+        {
+            "layout": "separate",
+            "routes": 1000,
+            "profile": "static",
+            "solo": 0.173
+        },
+        {
+            "layout": "separate",
+            "routes": 1000,
+            "profile": "dynamic",
+            "solo": 4.576
+        },
+        {
+            "layout": "separate",
+            "routes": 1000,
+            "profile": "mixed",
+            "solo": 2.334
+        },
+        {
+            "layout": "separate",
+            "routes": 1000,
+            "profile": "last",
+            "solo": 8.588
+        },
+        {
+            "layout": "separate",
+            "routes": 1000,
+            "profile": "miss",
+            "solo": 16.919
+        },
+        {
+            "layout": "separate",
+            "routes": 1000,
+            "profile": "405",
+            "solo": 8.663
+        },
+        {
+            "layout": "separate",
+            "routes": 1000,
+            "profile": "head",
+            "solo": 4.649
+        },
+        {
+            "layout": "shared",
+            "routes": 100,
+            "profile": "static",
+            "solo": 0.169
+        },
+        {
+            "layout": "shared",
+            "routes": 100,
+            "profile": "dynamic",
+            "solo": 0.731
+        },
+        {
             "layout": "shared",
             "routes": 100,
             "profile": "mixed",
-            "solo": 0.48
+            "solo": 0.466
         },
         {
             "layout": "shared",
             "routes": 100,
             "profile": "last",
-            "solo": 1.098
+            "solo": 1.084
         },
         {
             "layout": "shared",
             "routes": 100,
             "profile": "miss",
-            "solo": 1.886
+            "solo": 1.872
         },
         {
             "layout": "shared",
             "routes": 100,
             "profile": "405",
-            "solo": 1.105
+            "solo": 1.088
         },
         {
             "layout": "shared",
             "routes": 100,
             "profile": "head",
-            "solo": 0.773
+            "solo": 0.772
         },
         {
             "layout": "shared",
             "routes": 1000,
             "profile": "static",
-            "solo": 0.186
+            "solo": 0.174
         },
         {
             "layout": "shared",
             "routes": 1000,
             "profile": "dynamic",
-            "solo": 4.6
+            "solo": 4.685
         },
         {
             "layout": "shared",
             "routes": 1000,
             "profile": "mixed",
-            "solo": 2.391
+            "solo": 2.42
         },
         {
             "layout": "shared",
             "routes": 1000,
             "profile": "last",
-            "solo": 8.625
+            "solo": 8.665
         },
         {
             "layout": "shared",
             "routes": 1000,
             "profile": "miss",
-            "solo": 16.944
+            "solo": 16.968
         },
         {
             "layout": "shared",
             "routes": 1000,
             "profile": "405",
-            "solo": 8.807
+            "solo": 8.705
         },
         {
             "layout": "shared",
             "routes": 1000,
             "profile": "head",
-            "solo": 4.635
+            "solo": 4.653
         },
         {
             "layout": "tenant",
             "routes": 100,
             "profile": "static",
-            "solo": 3.613
+            "solo": 3.601
         },
         {
             "layout": "tenant",
             "routes": 100,
             "profile": "dynamic",
-            "solo": 3.794
+            "solo": 3.745
         },
         {
             "layout": "tenant",
             "routes": 100,
             "profile": "mixed",
-            "solo": 3.777
+            "solo": 3.739
         },
         {
             "layout": "tenant",
             "routes": 100,
             "profile": "last",
-            "solo": 7.082
+            "solo": 7.139
         },
         {
             "layout": "tenant",
             "routes": 100,
             "profile": "miss",
-            "solo": 13.178
+            "solo": 13.242
         },
         {
             "layout": "tenant",
             "routes": 100,
             "profile": "405",
-            "solo": 6.416
+            "solo": 6.482
         },
         {
             "layout": "tenant",
             "routes": 100,
             "profile": "head",
-            "solo": 3.822
+            "solo": 3.761
         },
         {
             "layout": "tenant",
             "routes": 1000,
             "profile": "static",
-            "solo": 47.225
+            "solo": 47.662
         },
         {
             "layout": "tenant",
             "routes": 1000,
             "profile": "dynamic",
-            "solo": 48.423
+            "solo": 48.244
         },
         {
             "layout": "tenant",
             "routes": 1000,
             "profile": "mixed",
-            "solo": 50.989
+            "solo": 48.362
         },
         {
             "layout": "tenant",
             "routes": 1000,
             "profile": "last",
-            "solo": 94.246
+            "solo": 96.734
         },
         {
             "layout": "tenant",
             "routes": 1000,
             "profile": "miss",
-            "solo": 183.77
+            "solo": 185.691
         },
         {
             "layout": "tenant",
             "routes": 1000,
             "profile": "405",
-            "solo": 88.761
+            "solo": 91.023
         },
         {
             "layout": "tenant",
             "routes": 1000,
             "profile": "head",
-            "solo": 48.51
+            "solo": 49.376
         },
         {
             "layout": "locale",
             "routes": 100,
             "profile": "static",
-            "solo": 3.246
+            "solo": 3.173
         },
         {
             "layout": "locale",
             "routes": 100,
             "profile": "dynamic",
-            "solo": 3.416
+            "solo": 3.384
         },
         {
             "layout": "locale",
             "routes": 100,
             "profile": "mixed",
-            "solo": 3.387
+            "solo": 3.316
         },
         {
             "layout": "locale",
             "routes": 100,
             "profile": "last",
-            "solo": 6.293
+            "solo": 6.388
         },
         {
             "layout": "locale",
             "routes": 100,
             "profile": "miss",
-            "solo": 11.782
+            "solo": 11.743
         },
         {
             "layout": "locale",
             "routes": 100,
             "profile": "405",
-            "solo": 5.821
+            "solo": 5.87
         },
         {
             "layout": "locale",
             "routes": 100,
             "profile": "head",
-            "solo": 3.408
+            "solo": 3.529
         },
         {
             "layout": "locale",
             "routes": 1000,
             "profile": "static",
-            "solo": 41.568
+            "solo": 42.823
         },
         {
             "layout": "locale",
             "routes": 1000,
             "profile": "dynamic",
-            "solo": 43.698
+            "solo": 44.462
         },
         {
             "layout": "locale",
             "routes": 1000,
             "profile": "mixed",
-            "solo": 43.179
+            "solo": 43.656
         },
         {
             "layout": "locale",
             "routes": 1000,
             "profile": "last",
-            "solo": 87.006
+            "solo": 87.148
         },
         {
             "layout": "locale",
             "routes": 1000,
             "profile": "miss",
-            "solo": 167.154
+            "solo": 168.272
         },
         {
             "layout": "locale",
             "routes": 1000,
             "profile": "405",
-            "solo": 80.275
+            "solo": 81.717
         },
         {
             "layout": "locale",
             "routes": 1000,
             "profile": "head",
-            "solo": 43.76
+            "solo": 44.001
         },
         {
             "layout": "optional-locale",
             "routes": 100,
             "profile": "static",
-            "solo": 3.654
+            "solo": 3.428
         },
         {
             "layout": "optional-locale",
             "routes": 100,
             "profile": "dynamic",
-            "solo": 3.784
+            "solo": 3.601
         },
         {
             "layout": "optional-locale",
             "routes": 100,
             "profile": "mixed",
-            "solo": 3.767
+            "solo": 3.638
         },
         {
             "layout": "optional-locale",
             "routes": 100,
             "profile": "last",
-            "solo": 7.124
+            "solo": 6.978
         },
         {
             "layout": "optional-locale",
             "routes": 100,
             "profile": "miss",
-            "solo": 13.377
+            "solo": 13.116
         },
         {
             "layout": "optional-locale",
             "routes": 100,
             "profile": "405",
-            "solo": 6.4
+            "solo": 6.063
         },
         {
             "layout": "optional-locale",
             "routes": 100,
             "profile": "head",
-            "solo": 3.827
+            "solo": 3.662
         },
         {
             "layout": "optional-locale",
             "routes": 1000,
             "profile": "static",
-            "solo": 48.098
+            "solo": 46.835
         },
         {
             "layout": "optional-locale",
             "routes": 1000,
             "profile": "dynamic",
-            "solo": 49.12
+            "solo": 48.078
         },
         {
             "layout": "optional-locale",
             "routes": 1000,
             "profile": "mixed",
-            "solo": 49.449
+            "solo": 48.534
         },
         {
             "layout": "optional-locale",
             "routes": 1000,
             "profile": "last",
-            "solo": 95.156
+            "solo": 94.555
         },
         {
             "layout": "optional-locale",
             "routes": 1000,
             "profile": "miss",
-            "solo": 190.814
+            "solo": 183.557
         },
         {
             "layout": "optional-locale",
             "routes": 1000,
             "profile": "405",
-            "solo": 90.979
+            "solo": 88.503
         },
         {
             "layout": "optional-locale",
             "routes": 1000,
             "profile": "head",
-            "solo": 49.624
+            "solo": 48.41
         },
         {
             "layout": "numeric",
             "routes": 100,
             "profile": "static",
-            "solo": 0.182
+            "solo": 0.162
         },
         {
             "layout": "numeric",
             "routes": 100,
             "profile": "dynamic",
-            "solo": 0.756
+            "solo": 0.725
         },
         {
             "layout": "numeric",
             "routes": 100,
             "profile": "mixed",
-            "solo": 0.485
+            "solo": 0.455
         },
         {
             "layout": "numeric",
             "routes": 100,
             "profile": "last",
-            "solo": 1.099
+            "solo": 1.089
         },
         {
             "layout": "numeric",
             "routes": 100,
             "profile": "miss",
-            "solo": 1.885
+            "solo": 1.842
         },
         {
             "layout": "numeric",
             "routes": 100,
             "profile": "405",
-            "solo": 1.114
+            "solo": 1.079
         },
         {
             "layout": "numeric",
             "routes": 100,
             "profile": "head",
-            "solo": 0.795
+            "solo": 0.759
         },
         {
             "layout": "numeric",
             "routes": 1000,
             "profile": "static",
-            "solo": 0.186
+            "solo": 0.172
         },
         {
             "layout": "numeric",
             "routes": 1000,
             "profile": "dynamic",
-            "solo": 4.645
+            "solo": 4.626
         },
         {
             "layout": "numeric",
             "routes": 1000,
             "profile": "mixed",
-            "solo": 2.447
+            "solo": 2.359
         },
         {
             "layout": "numeric",
             "routes": 1000,
             "profile": "last",
-            "solo": 8.806
+            "solo": 8.43
         },
         {
             "layout": "numeric",
             "routes": 1000,
             "profile": "miss",
-            "solo": 17.034
+            "solo": 17.024
         },
         {
             "layout": "numeric",
             "routes": 1000,
             "profile": "405",
-            "solo": 8.813
+            "solo": 8.647
         },
         {
             "layout": "numeric",
             "routes": 1000,
             "profile": "head",
-            "solo": 4.681
+            "solo": 4.589
         }
     ]
 }

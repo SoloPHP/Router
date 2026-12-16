@@ -1,0 +1,342 @@
+{
+    "recorded_at_utc": "2026-12-16T07:14:27+00:00",
+    "unit": "microseconds per generated URL, median",
+    "runs": 7,
+    "urls_per_run": 10000,
+    "solo_source": "/app/src",
+    "environment": {
+        "php": "8.4.21",
+        "os": "Linux aarch64",
+        "opcache": true,
+        "jit": "disable",
+        "pcre": "10.44 2024-06-07",
+        "pcre_jit": true,
+        "xdebug": false
+    },
+    "results": [
+        {
+            "layout": "separate",
+            "routes": 100,
+            "profile": "static",
+            "solo": 0.145,
+            "leaf": 0.064,
+            "symfony": 0.724,
+            "slim": 0.35
+        },
+        {
+            "layout": "separate",
+            "routes": 100,
+            "profile": "dynamic",
+            "solo": 0.269,
+            "leaf": 0.261,
+            "symfony": 1.039,
+            "slim": 0.587
+        },
+        {
+            "layout": "separate",
+            "routes": 100,
+            "profile": "mixed",
+            "solo": 0.218,
+            "leaf": 0.167,
+            "symfony": 0.942,
+            "slim": 0.487
+        },
+        {
+            "layout": "separate",
+            "routes": 1000,
+            "profile": "static",
+            "solo": 0.176,
+            "leaf": 0.063,
+            "symfony": 0.788,
+            "slim": 0.396
+        },
+        {
+            "layout": "separate",
+            "routes": 1000,
+            "profile": "dynamic",
+            "solo": 0.287,
+            "leaf": 0.265,
+            "symfony": 1.086,
+            "slim": 0.634
+        },
+        {
+            "layout": "separate",
+            "routes": 1000,
+            "profile": "mixed",
+            "solo": 0.232,
+            "leaf": 0.172,
+            "symfony": 0.994,
+            "slim": 0.562
+        },
+        {
+            "layout": "shared",
+            "routes": 100,
+            "profile": "static",
+            "solo": 0.151,
+            "leaf": 0.066,
+            "symfony": 0.837,
+            "slim": 0.359
+        },
+        {
+            "layout": "shared",
+            "routes": 100,
+            "profile": "dynamic",
+            "solo": 0.282,
+            "leaf": 0.281,
+            "symfony": 1.147,
+            "slim": 0.609
+        },
+        {
+            "layout": "shared",
+            "routes": 100,
+            "profile": "mixed",
+            "solo": 0.231,
+            "leaf": 0.174,
+            "symfony": 1.022,
+            "slim": 0.514
+        },
+        {
+            "layout": "shared",
+            "routes": 1000,
+            "profile": "static",
+            "solo": 0.181,
+            "leaf": 0.064,
+            "symfony": 0.859,
+            "slim": 0.398
+        },
+        {
+            "layout": "shared",
+            "routes": 1000,
+            "profile": "dynamic",
+            "solo": 0.318,
+            "leaf": 0.281,
+            "symfony": 1.292,
+            "slim": 0.695
+        },
+        {
+            "layout": "shared",
+            "routes": 1000,
+            "profile": "mixed",
+            "solo": 0.247,
+            "leaf": 0.18,
+            "symfony": 1.106,
+            "slim": 0.593
+        },
+        {
+            "layout": "tenant",
+            "routes": 100,
+            "profile": "static",
+            "solo": 0.301,
+            "leaf": 0.278,
+            "symfony": 1.246,
+            "slim": 0.624
+        },
+        {
+            "layout": "tenant",
+            "routes": 100,
+            "profile": "dynamic",
+            "solo": 0.404,
+            "leaf": 0.463,
+            "symfony": 1.526,
+            "slim": 0.832
+        },
+        {
+            "layout": "tenant",
+            "routes": 100,
+            "profile": "mixed",
+            "solo": 0.384,
+            "leaf": 0.38,
+            "symfony": 1.511,
+            "slim": 0.775
+        },
+        {
+            "layout": "tenant",
+            "routes": 1000,
+            "profile": "static",
+            "solo": 0.338,
+            "leaf": 0.278,
+            "symfony": 1.285,
+            "slim": 0.651
+        },
+        {
+            "layout": "tenant",
+            "routes": 1000,
+            "profile": "dynamic",
+            "solo": 0.48,
+            "leaf": 0.465,
+            "symfony": 1.598,
+            "slim": 0.876
+        },
+        {
+            "layout": "tenant",
+            "routes": 1000,
+            "profile": "mixed",
+            "solo": 0.395,
+            "leaf": 0.381,
+            "symfony": 1.53,
+            "slim": 0.784
+        },
+        {
+            "layout": "locale",
+            "routes": 100,
+            "profile": "static",
+            "solo": 0.348,
+            "leaf": null,
+            "symfony": 1.202,
+            "slim": 0.691
+        },
+        {
+            "layout": "locale",
+            "routes": 100,
+            "profile": "dynamic",
+            "solo": 0.449,
+            "leaf": null,
+            "symfony": 1.473,
+            "slim": 0.869
+        },
+        {
+            "layout": "locale",
+            "routes": 100,
+            "profile": "mixed",
+            "solo": 0.407,
+            "leaf": null,
+            "symfony": 1.293,
+            "slim": 0.811
+        },
+        {
+            "layout": "locale",
+            "routes": 1000,
+            "profile": "static",
+            "solo": 0.396,
+            "leaf": null,
+            "symfony": 1.288,
+            "slim": 0.716
+        },
+        {
+            "layout": "locale",
+            "routes": 1000,
+            "profile": "dynamic",
+            "solo": 0.545,
+            "leaf": null,
+            "symfony": 1.577,
+            "slim": 0.937
+        },
+        {
+            "layout": "locale",
+            "routes": 1000,
+            "profile": "mixed",
+            "solo": 0.511,
+            "leaf": null,
+            "symfony": 1.525,
+            "slim": 0.855
+        },
+        {
+            "layout": "optional-locale",
+            "routes": 100,
+            "profile": "static",
+            "solo": 0.422,
+            "leaf": null,
+            "symfony": null,
+            "slim": null
+        },
+        {
+            "layout": "optional-locale",
+            "routes": 100,
+            "profile": "dynamic",
+            "solo": 0.529,
+            "leaf": null,
+            "symfony": null,
+            "slim": null
+        },
+        {
+            "layout": "optional-locale",
+            "routes": 100,
+            "profile": "mixed",
+            "solo": 0.49,
+            "leaf": null,
+            "symfony": null,
+            "slim": null
+        },
+        {
+            "layout": "optional-locale",
+            "routes": 1000,
+            "profile": "static",
+            "solo": 0.464,
+            "leaf": null,
+            "symfony": null,
+            "slim": null
+        },
+        {
+            "layout": "optional-locale",
+            "routes": 1000,
+            "profile": "dynamic",
+            "solo": 0.581,
+            "leaf": null,
+            "symfony": null,
+            "slim": null
+        },
+        {
+            "layout": "optional-locale",
+            "routes": 1000,
+            "profile": "mixed",
+            "solo": 0.541,
+            "leaf": null,
+            "symfony": null,
+            "slim": null
+        },
+        {
+            "layout": "numeric",
+            "routes": 100,
+            "profile": "static",
+            "solo": 0.151,
+            "leaf": 0.066,
+            "symfony": 0.854,
+            "slim": 0.364
+        },
+        {
+            "layout": "numeric",
+            "routes": 100,
+            "profile": "dynamic",
+            "solo": 0.35,
+            "leaf": 0.293,
+            "symfony": 1.191,
+            "slim": 0.676
+        },
+        {
+            "layout": "numeric",
+            "routes": 100,
+            "profile": "mixed",
+            "solo": 0.278,
+            "leaf": 0.191,
+            "symfony": 1.164,
+            "slim": 0.558
+        },
+        {
+            "layout": "numeric",
+            "routes": 1000,
+            "profile": "static",
+            "solo": 0.196,
+            "leaf": 0.07,
+            "symfony": 0.89,
+            "slim": 0.421
+        },
+        {
+            "layout": "numeric",
+            "routes": 1000,
+            "profile": "dynamic",
+            "solo": 0.428,
+            "leaf": 0.309,
+            "symfony": 1.401,
+            "slim": 0.713
+        },
+        {
+            "layout": "numeric",
+            "routes": 1000,
+            "profile": "mixed",
+            "solo": 0.333,
+            "leaf": 0.21,
+            "symfony": 1.261,
+            "slim": 0.638
+        }
+    ]
+}

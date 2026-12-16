@@ -5,11 +5,11 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "guzzlehttp/psr7": "2.13.2",
-        "leafs/leaf": "v5.0.1",
-        "slim/slim": "4.15.3",
+        "guzzlehttp/psr7": "2.13.8",
+        "leafs/leaf": "v5.1.1",
+        "slim/slim": "4.16.1",
         "solophp/contracts": "1.5.0",
-        "symfony/routing": "v7.4.21"
+        "symfony/routing": "v7.4.26"
     },
     "config": {
         "allow-plugins": false,

@@ -1,5 +1,5 @@
 {
-    "recorded_at_utc": "2026-10-25T17:00:33+00:00",
+    "recorded_at_utc": "2026-12-16T07:17:24+00:00",
     "unit": "milliseconds per registration, build and one lookup, median",
     "solo_source": "/v3-src",
     "environment": {
@@ -15,32 +15,32 @@
         {
             "layout": "separate",
             "routes": 100,
-            "solo": 0.0653
+            "solo": 0.0631
         },
         {
             "layout": "separate",
             "routes": 1000,
-            "solo": 0.6338
+            "solo": 0.5938
         },
         {
             "layout": "tenant",
             "routes": 100,
-            "solo": 0.1132
+            "solo": 0.1059
         },
         {
             "layout": "tenant",
             "routes": 1000,
-            "solo": 1.1606
+            "solo": 1.0682
         },
         {
             "layout": "locale",
             "routes": 100,
-            "solo": 0.1485
+            "solo": 0.1425
         },
         {
             "layout": "locale",
             "routes": 1000,
-            "solo": 1.4854
+            "solo": 1.439
         }
     ]
 }

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * Shared setup for lookup.php and build.php.
+ * Shared setup for lookup.php, build.php and generate.php.
  *
  * BENCHMARK_VENDOR: Composer vendor directory with the compared libraries (default: ./vendor)
  * SOLO_SRC: Solo Router sources to measure (default: ../src), e.g. a previous version
@@ -15,10 +15,13 @@ use Slim\Routing\Dispatcher as SlimDispatcher;
 use Slim\Routing\RouteCollector as SlimRoutes;
 use Slim\Routing\RoutingResults;
 use Solo\Router\RouteCollector;
+use Solo\Router\UrlGenerator;
 use Solo\Router\Results\Matched;
 use Solo\Router\Results\MethodNotAllowed;
 use Symfony\Component\Routing\Exception\MethodNotAllowedException;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
+use Symfony\Component\Routing\Generator\CompiledUrlGenerator;
+use Symfony\Component\Routing\Generator\Dumper\CompiledUrlGeneratorDumper;
 use Symfony\Component\Routing\Matcher\CompiledUrlMatcher;
 use Symfony\Component\Routing\Matcher\Dumper\CompiledUrlMatcherDumper;
 use Symfony\Component\Routing\RequestContext;
@@ -41,6 +44,7 @@ spl_autoload_register(static function (string $class) use ($soloSource): void {
 const LAYOUTS = ['separate', 'shared', 'tenant', 'locale', 'optional-locale', 'numeric'];
 const PROFILES = ['static', 'dynamic', 'mixed', 'last', 'miss', '405', 'head'];
 const LIBRARIES = ['solo', 'leaf', 'symfony', 'slim'];
+const GENERATION_PROFILES = ['static', 'dynamic', 'mixed'];
 
 /** Libraries support different route grammars and request APIs. */
 function supports(string $library, string $layout, string $profile): bool
@@ -49,6 +53,19 @@ function supports(string $library, string $layout, string $profile): bool
         'solo' => true,
         'solo-cached' => class_exists(Solo\Router\RouteCache::class),
         'leaf' => in_array($layout, ['separate', 'shared'], true) && !in_array($profile, ['405', 'head'], true),
+        default => $layout !== 'optional-locale',
+    };
+}
+
+/**
+ * Libraries generate URLs for different route grammars: Leaf replaces "{name...}" up to the first
+ * "}", so it cannot generate a regex with braces such as [a-z]{2}.
+ */
+function supportsGeneration(string $library, string $layout): bool
+{
+    return match ($library) {
+        'solo' => class_exists(UrlGenerator::class),
+        'leaf' => !in_array($layout, ['locale', 'optional-locale'], true),
         default => $layout !== 'optional-locale',
     };
 }
@@ -277,6 +294,76 @@ function slim(array $routes): array
             default => '404',
         },
     ];
+}
+
+/**
+ * Registers the routes and returns a function that generates the path of a named route.
+ *
+ * @param list<array{path: string, requirements: array<string, string>, name: string}> $routes
+ * @return Closure(string, array<string, string>): string
+ */
+function generator(string $library, array $routes): Closure
+{
+    return match ($library) {
+        'solo' => soloGenerator($routes),
+        'leaf' => leafGenerator($routes),
+        'symfony' => symfonyGenerator($routes),
+        'slim' => slimGenerator($routes),
+    };
+}
+
+/** Solo's generator fills the URL templates that build() compiles. */
+function soloGenerator(array $routes): Closure
+{
+    $collector = new RouteCollector();
+    foreach ($routes as $route) {
+        $collector->get($route['path'], $route['name'])->name($route['name']);
+    }
+    $urls = new UrlGenerator($collector->build());
+
+    return static fn(string $name, array $params): string => $urls->generate($name, $params);
+}
+
+/** Leaf replaces each parameter in the registered path; it checks no pattern. */
+function leafGenerator(array $routes): Closure
+{
+    Leaf\Router::reset();
+    $_SERVER['REQUEST_METHOD'] = 'GET';
+    foreach ($routes as $route) {
+        Leaf\Router::get($route['path'], ['name' => $route['name'], static function (): void {
+        }]);
+    }
+
+    return static fn(string $name, array $params): string => Leaf\Router::route($name, $params);
+}
+
+/** Symfony's compiled generator, which checks each value against its requirement. */
+function symfonyGenerator(array $routes): Closure
+{
+    $collection = new SymfonyRoutes();
+    foreach ($routes as $route) {
+        $path = (string) preg_replace('/\{(\w+):[^\/]*}(?=\/|$)/', '{$1}', $route['path']);
+        $collection->add($route['name'], new SymfonyRoute($path, [], $route['requirements'], methods: ['GET']));
+    }
+    $generator = new CompiledUrlGenerator(
+        (new CompiledUrlGeneratorDumper($collection))->getCompiledRoutes(),
+        new RequestContext()
+    );
+
+    return static fn(string $name, array $params): string => $generator->generate($name, $params);
+}
+
+/** Slim's route parser, which parses the route pattern with FastRoute on every call; it checks no pattern. */
+function slimGenerator(array $routes): Closure
+{
+    $collector = new SlimRoutes(new HttpFactory(), new CallableResolver());
+    foreach ($routes as $route) {
+        $collector->map(['GET'], $route['path'], static function (): void {
+        })->setName($route['name']);
+    }
+    $parser = $collector->getRouteParser();
+
+    return static fn(string $name, array $params): string => $parser->relativeUrlFor($name, $params);
 }
 
 /** @param list<float> $samples */

@@ -82,12 +82,12 @@ Microseconds per lookup in a table of 1,000 GET routes, with PHP 8.4 and OPcache
 
 | Layout and request | Solo Router 4 | Leaf 5 | Symfony compiled | Slim 4 (FastRoute) |
 |---|---:|---:|---:|---:|
-| `/resourceN/{id}`, match | 0.43 | 0.54 | 0.57 | 2.07 |
-| `/resourceN/{id}`, 404 | 0.31 | 0.33 | 0.67 | 7.53 |
-| `/resourceN/{id}`, 405 | 0.44 | — | 4.39 | 2.28 |
-| `/{lang:[a-z]{2}}/resourceN/{id}`, match | 0.53 | — | 0.73 | 7.61 |
+| `/resourceN/{id}`, match | 0.46 | 0.55 | 0.63 | 2.14 |
+| `/resourceN/{id}`, 404 | 0.32 | 0.34 | 0.69 | 7.71 |
+| `/resourceN/{id}`, 405 | 0.43 | — | 4.38 | 2.30 |
+| `/{lang:[a-z]{2}}/resourceN/{id}`, match | 0.56 | — | 0.78 | 7.24 |
 
-Building 1,000 routes takes 1.2–2.8 ms; `RouteCache` loads a built router in under 2 µs. See the [methodology and all layouts](https://solophp.github.io/Router/guide/performance).
+Building 1,000 routes takes 1.3–3.1 ms; `RouteCache` loads a built router in under 2 µs. Generating a URL for a named route takes 0.2–0.6 µs. See the [methodology and all layouts](https://solophp.github.io/Router/guide/performance).
 
 ## Documentation
 
