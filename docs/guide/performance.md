@@ -1,6 +1,6 @@
 # Performance
 
-Version 4 compiles the dynamic routes of each method into one regular expression shaped as an order-preserving prefix tree. With 1,000 routes, lookups took **0.1–0.6 µs** in every measured layout except optional prefixes (3–6 µs), compared with **4.6–186 µs** in v3.5. Building a router costs 2.1–2.3 times as much as in v3.5, but with `RouteCache` a request loads a prebuilt router in **under 2 µs**, independent of the number of routes. Generating a URL for a named route takes **0.2–0.6 µs**.
+Version 4 compiles the dynamic routes of each method into one regular expression shaped as an order-preserving prefix tree. With 1,000 routes, lookups took **0.1–0.6 µs** in every measured layout except optional prefixes (3–6 µs), compared with **4.6–186 µs** in v3.5. Building a router costs 2.1–2.3 times as much as in v3.5, but with `RouteCache` a request loads a prebuilt router in **about 2 µs**, independent of the number of routes. Generating a URL for a named route takes **0.2–0.6 µs**.
 
 These are routing microbenchmarks, **not full-application requests per second**. They include neither HTTP serving nor controller, middleware, database, or network work.
 
@@ -50,12 +50,14 @@ Milliseconds to register the routes, build the router and resolve one request, m
 
 | Layout | Routes | v3.5 | v4 | v4 cached | Leaf 5 | Symfony compiled | Slim 4 |
 |--------|-------:|-----:|---:|----------:|-------:|-----------------:|-------:|
-| `/resourceN/{id}` | 100 | 0.06 | 0.12 | 0.0015 | 0.11 | 0.60 | 0.18 |
-| | 1,000 | 0.59 | 1.26 | 0.0017 | 1.18 | 9.61 | 10.55 |
-| `/api/{tenant}/resourceN/{id}` | 100 | 0.11 | 0.22 | 0.0015 | — | 1.00 | 0.14 |
-| | 1,000 | 1.07 | 2.50 | 0.0019 | — | 11.36 | 1.50 |
-| `/{lang:[a-z]{2}}/resourceN/{id}` | 100 | 0.14 | 0.28 | 0.0015 | — | 1.01 | 0.14 |
-| | 1,000 | 1.44 | 3.10 | 0.0018 | — | 11.54 | 1.55 |
+| `/resourceN/{id}` | 100 | 0.06 | 0.12 | 0.0017 | 0.11 | 0.62 | 0.19 |
+| | 1,000 | 0.59 | 1.30 | 0.0018 | 1.17 | 10.03 | 10.35 |
+| `/api/{tenant}/resourceN/{id}` | 100 | 0.11 | 0.22 | 0.0017 | — | 1.00 | 0.14 |
+| | 1,000 | 1.07 | 2.46 | 0.0020 | — | 11.40 | 1.49 |
+| `/{lang:[a-z]{2}}/resourceN/{id}` | 100 | 0.14 | 0.29 | 0.0017 | — | 1.01 | 0.14 |
+| | 1,000 | 1.44 | 3.09 | 0.0020 | — | 11.57 | 1.53 |
+
+`RouteCache` checks the file header only while OPcache does not hold the file, so a warm load costs about the same as without the check: 4.2.0, which had no check, measured 1.5–1.9 µs for these layouts in the same environment.
 
 Building validates every pattern, builds the prefix tree and compiles the URL templates of named routes; PHP caches the compiled regex itself across requests in the same worker. A cached router skips both: OPcache serves the tables from shared memory, and `Route` objects are created only for the routes a request uses. Symfony and Laravel applications normally cache their compiled matchers too; their uncached numbers above are not what they pay in production. Clear the cache whenever routes change.
 
@@ -80,7 +82,7 @@ The generators do different work. v4 and Symfony check every value against its p
 
 ## Measurement method and limits
 
-Measurements were recorded on **16 December 2026** with PHP 8.4.21 CLI in an ARM64 Linux container on Apple Silicon. OPcache was enabled and PHP JIT disabled; PCRE 10.44 ran with its JIT; Xdebug was absent.
+Measurements were recorded on **16 December 2026**, and the [building](#building) table on **17 December 2026**, with PHP 8.4.21 CLI in an ARM64 Linux container on Apple Silicon. OPcache was enabled and PHP JIT disabled; PCRE 10.44 ran with its JIT; Xdebug was absent.
 
 - Libraries: Solo Router v3.5.0 and this version, Leaf 5.1.1, Symfony Routing 7.4.26 (`CompiledUrlMatcher`, `CompiledUrlGenerator`), and Slim 4.16.1 with FastRoute 1.4.0. v3.5 resolves with `match()` followed by `getAllowedMethods()` on a miss, the work needed to tell 404 from 405.
 - All requests were prepared before timing. Every result, including route names and parameters, was checked for every library before the timed runs, which also warmed routes and PCRE caches. The run order of the libraries rotated.

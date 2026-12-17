@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `RouteCache` checks the header of an existing file before replacing or deleting it, and before including a file that OPcache does not hold yet. An unrecognized file raises `Solo\Router\UnsafeRouteCacheException`, a subclass of `RuntimeException`. Once OPcache holds a checked file, `load()` includes it without reading it, so a warm load costs about the same as in 4.2.0. New exports carry a PHP comment identifying the cache. Earlier 4.x exports remain readable and can be rebuilt or cleared.
+- If a cache file exists but cannot be read, `load()` builds the router in memory and leaves the file in place. `save()` and `clear()` report the permissions problem with a `RuntimeException`.
+
 ## 4.2.0 - 2026-12-16
 
 ### URL generation

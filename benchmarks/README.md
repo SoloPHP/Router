@@ -60,7 +60,7 @@ Without a local PHP, run the same commands in the official image, e.g. `docker r
 
 ## Results
 
-[`results/`](results) contains the tables and JSON reports from 16 December 2026: PHP 8.4.21 CLI in an ARM64 Linux container on Apple Silicon, OPcache enabled, JIT disabled, PCRE 10.44 with JIT, no Xdebug. With the same workload, `*-v3.*` files measure Solo Router v3.5.0. See the [performance guide](../docs/guide/performance.md) for a summary.
+[`results/`](results) contains the tables and JSON reports from 16 December 2026, and `build.*` from 17 December 2026: PHP 8.4.21 CLI in an ARM64 Linux container on Apple Silicon, OPcache enabled, JIT disabled, PCRE 10.44 with JIT, no Xdebug. With the same workload, `*-v3.*` files measure Solo Router v3.5.0. See the [performance guide](../docs/guide/performance.md) for a summary.
 
 Solo Router 3.x needs `solophp/contracts`; the benchmark detects its API (`Router::match()` followed by `getAllowedMethods()` on a miss) when `SOLO_SRC` points to v3 sources.
 

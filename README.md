@@ -17,7 +17,7 @@ PHP router with a fluent route builder, immutable runtime routes, middleware met
 - **URL generation** — `UrlGenerator` builds the path of a named route, with encoded values checked against their patterns
 - **Groups** — Nested prefixes, middleware, and attributes
 - **Advanced patterns** — Optional segments anywhere, nested optionals, and regex constraints
-- **Route cache** — `RouteCache` keeps a built router in a PHP file that OPcache serves in under 2 µs per request, without registering or building routes
+- **Route cache** — `RouteCache` keeps a built router in a PHP file that OPcache serves in about 2 µs per request, without registering or building routes
 - **Build-time validation** — Duplicate names/paths, routes that could never match, invalid syntax, and invalid regexes fail at `build()`
 - **HEAD and 405 support** — HEAD falls back to GET; method failures include allowed methods
 
@@ -87,7 +87,7 @@ Microseconds per lookup in a table of 1,000 GET routes, with PHP 8.4 and OPcache
 | `/resourceN/{id}`, 405 | 0.43 | — | 4.38 | 2.30 |
 | `/{lang:[a-z]{2}}/resourceN/{id}`, match | 0.56 | — | 0.78 | 7.24 |
 
-Building 1,000 routes takes 1.3–3.1 ms; `RouteCache` loads a built router in under 2 µs. Generating a URL for a named route takes 0.2–0.6 µs. See the [methodology and all layouts](https://solophp.github.io/Router/guide/performance).
+Building 1,000 routes takes 1.3–3.1 ms; `RouteCache` loads a built router in about 2 µs. Generating a URL for a named route takes 0.2–0.6 µs. See the [methodology and all layouts](https://solophp.github.io/Router/guide/performance).
 
 ## Documentation
 

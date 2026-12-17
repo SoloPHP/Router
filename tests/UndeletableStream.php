@@ -16,6 +16,21 @@ final class UndeletableStream
         return ['mode' => 0100644];
     }
 
+    public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
+    {
+        return true;
+    }
+
+    public function stream_read(int $count): string
+    {
+        return '';
+    }
+
+    public function stream_eof(): bool
+    {
+        return true;
+    }
+
     public function unlink(string $path): bool
     {
         return false;
