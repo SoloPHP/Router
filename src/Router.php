@@ -7,11 +7,15 @@ namespace Solo\Router;
 use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
+use Solo\Router\Cache\RouteExporter;
 use Solo\Router\Enums\HttpMethod;
 use Solo\Router\Results\Matched;
 use Solo\Router\Results\MethodNotAllowed;
 use Solo\Router\Results\NotFound;
-use UnitEnum;
+
+use function is_array;
+use function is_string;
+use function preg_match;
 
 /**
  * Immutable runtime built by RouteCollector::build() or restored by fromArray().
@@ -61,11 +65,15 @@ final class Router
      */
     public static function fromArray(array $data): self
     {
-        $valid = ($data['format'] ?? null) === self::FORMAT;
-        foreach (['routes', 'names', 'static', 'dynamic', 'params', 'templates'] as $key) {
-            $valid = $valid && is_array($data[$key] ?? null);
-        }
-        if (!$valid) {
+        if (
+            ($data['format'] ?? null) !== self::FORMAT
+            || !is_array($data['routes'] ?? null)
+            || !is_array($data['names'] ?? null)
+            || !is_array($data['static'] ?? null)
+            || !is_array($data['dynamic'] ?? null)
+            || !is_array($data['params'] ?? null)
+            || !is_array($data['templates'] ?? null)
+        ) {
             throw new InvalidArgumentException('Unsupported router data: build the router again');
         }
 
@@ -154,9 +162,7 @@ final class Router
      * Exports the routing tables as plain PHP values, e.g. for var_export() in a cache file.
      * The format is internal: only fromArray() of the same router version reads it.
      *
-     * A route that holds an enum is exported serialized. var_export() writes an enum as a class
-     * constant, which PHP fetches on every include, so OPcache could not keep the arrays around it
-     * as constants: every load would build the whole route table again.
+     * Routes containing enums are serialized individually and restored on first use.
      *
      * @return array<string, mixed>
      * @throws LogicException If a handler, middleware or attribute holds a closure or another object;
@@ -164,31 +170,9 @@ final class Router
      */
     public function toArray(): array
     {
-        $routes = $this->routes;
-        foreach ($routes as $routeId => $route) {
-            if (is_string($route)) {
-                continue; // Serialized by an earlier export
-            }
-            [$method, $path, $handler, $middlewares, , $attributes] = $route;
-            $enum = false;
-            $parts = ['handler' => $handler, 'middleware' => $middlewares, 'attributes' => $attributes];
-            foreach ($parts as $part => $value) {
-                $type = self::unexportableType($value, $enum);
-                if ($type !== null) {
-                    throw new LogicException(
-                        "Route '$method $path' cannot be exported: its $part contains $type; "
-                        . 'only scalars, null, arrays and enums can be exported'
-                    );
-                }
-            }
-            if ($enum) {
-                $routes[$routeId] = serialize($route);
-            }
-        }
-
         return [
             'format' => self::FORMAT,
-            'routes' => $routes,
+            'routes' => RouteExporter::export($this->routes),
             'names' => $this->names,
             'static' => $this->static,
             'dynamic' => $this->dynamic,
@@ -283,34 +267,5 @@ final class Router
     private function matchingFailed(string $method): RuntimeException
     {
         return new RuntimeException("Cannot match $method routes: " . preg_last_error_msg());
-    }
-
-    /**
-     * Returns the type of the first value var_export() cannot restore, or null. Sets $enum if the
-     * value holds an enum.
-     */
-    private static function unexportableType(mixed $value, bool &$enum, int $depth = 0): ?string
-    {
-        if ($value instanceof UnitEnum) {
-            $enum = true;
-            return null;
-        }
-        if ($value === null || is_scalar($value)) {
-            return null;
-        }
-        if (!is_array($value)) {
-            return get_debug_type($value);
-        }
-        if ($depth >= 64) {
-            return 'an array nested too deeply';
-        }
-        foreach ($value as $item) {
-            $type = self::unexportableType($item, $enum, $depth + 1);
-            if ($type !== null) {
-                return $type;
-            }
-        }
-
-        return null;
     }
 }

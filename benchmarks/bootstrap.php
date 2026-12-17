@@ -172,8 +172,8 @@ function solo(array $routes): array
  */
 function soloCached(array $routes): array
 {
-    // Layout and size identify a table; keep the name cheap, it is part of the measured work
-    $table = md5(($routes[0]['path'] ?? '') . '|' . count($routes));
+    // The first ID route distinguishes every layout, including separate and numeric.
+    $table = md5($routes[1]['path'] . '|' . count($routes));
     $file = sys_get_temp_dir() . '/solo-router-benchmark-' . getmypid() . "-$table.php";
     if (!is_file($file)) {
         register_shutdown_function(static fn() => @unlink($file));

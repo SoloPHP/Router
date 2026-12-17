@@ -1,9 +1,16 @@
 # Changelog
 
-## Unreleased
+## 4.3.0 - 2026-12-17
 
-- `RouteCache` checks the header of an existing file before replacing or deleting it, and before including a file that OPcache does not hold yet. An unrecognized file raises `Solo\Router\UnsafeRouteCacheException`, a subclass of `RuntimeException`. Once OPcache holds a checked file, `load()` includes it without reading it, so a warm load costs about the same as in 4.2.0. New exports carry a PHP comment identifying the cache. Earlier 4.x exports remain readable and can be rebuilt or cleared.
-- If a cache file exists but cannot be read, `load()` builds the router in memory and leaves the file in place. `save()` and `clear()` report the permissions problem with a `RuntimeException`.
+### Route cache
+
+- `RouteCache` checks the file header before replacing or deleting a file and before including a file that OPcache does not hold yet. An unrecognized header raises `Solo\Router\UnsafeRouteCacheException`, a subclass of `RuntimeException`, and leaves the file in place.
+- New exports carry a PHP comment identifying the cache. Version 4.3 reads caches from 4.2 directly and rebuilds older 4.x exports on first use.
+- If a cache file exists but cannot be read, `load()` builds the router in memory and leaves the file in place, even when OPcache holds a compiled copy. `save()` and `clear()` report the permissions problem with a `RuntimeException`.
+- `load()` avoids redeclaring an already included class when a cache path points to its file. The header check rejects a lone `<` or the beginning of a generic PHP comment.
+- Repeated loads in the same request can clone the last checked router while the compiled file has the same absolute path, inode and modification time. Each router creates its own route instances on demand.
+
+Use a dedicated cache path in a trusted directory. On the first load in a request, a script already compiled by OPcache can run without a header check.
 
 ## 4.2.0 - 2026-12-16
 

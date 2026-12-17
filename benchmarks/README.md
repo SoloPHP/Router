@@ -6,7 +6,7 @@ Three microbenchmarks with their own isolated dependencies. They are excluded fr
 - `build.php` — cost of preparing a router on every request: registering the routes, building the table and one lookup, in milliseconds. The `solo-cached` column loads a warm `RouteCache` file instead; it needs OPcache.
 - `generate.php` — URL generation for named routes in a prebuilt table, in microseconds per URL.
 
-None of them measures full HTTP requests, dispatch, middleware or I/O.
+These benchmarks exclude HTTP serving, dispatch, middleware, database and network work.
 
 ## Libraries
 
@@ -38,7 +38,9 @@ Each table contains exactly 100 or 1,000 GET routes: a resource endpoint and the
 
 Lookup profiles cycle through all routes with varying IDs: `static` and `dynamic` hit only resource or ID endpoints, `mixed` alternates them, `last` always requests the last ID endpoint, `miss` appends `/missing` (404), `405` sends POST, and `head` exercises the GET fallback. URL generation uses the `static`, `dynamic` and `mixed` profiles in reverse: each request is generated from its route name and parameters.
 
-All requests are prepared before timing. Every result, including the route name and parameters, or the generated path, is checked for every library before the timed runs, which also warms routes and PCRE caches. Each cell is the median of 7 runs of 10,000 lookups or URLs; the run order of the libraries rotates.
+All requests are prepared before timing. Every result, including the route name and parameters, or the generated path, is checked for every library before the timed runs, which also warms routes and PCRE caches. For lookup and URL generation, each cell is the median of 7 runs of 10,000 operations. The run order of the libraries rotates.
+
+`build.php` reports the median of 200 samples for 100 routes and 30 samples for 1,000 routes. Each sample includes one lookup of the last ID route. The `solo-cached` column uses a separate file per layout and route count, warmed before timing. All samples run within a single CLI process and can reuse a checked router. The first load in a new PHP-FPM request restores the router from OPcache. The column shows four decimal places in milliseconds, so a difference of 0.1 µs is visible.
 
 ## Running
 

@@ -58,9 +58,9 @@ features:
 }
 </style>
 
-## Version 4.0.0
+## Version 4.3.0
 
-Solo Router 4.0.0 separates route configuration from request resolution. The core requires PHP 8.3 or later, with no external runtime packages. See [installation](/guide/installation), [migration from v3](/guide/migration-v4), and [performance measurements](/guide/performance).
+Solo Router now checks the [route cache](/features/caching) before replacing or deleting a file. If the file is unreadable, `RouteCache::load()` builds the router in memory and leaves the file in place. Cache files from 4.2 remain compatible.
 
 ## Quick Example
 
@@ -92,9 +92,9 @@ if ($result instanceof Matched) {
 Configuration changes affect subsequent builds only. The router returns metadata; your application executes middleware and handlers.
 
 ```bash
-composer require "solophp/router:^4.0"
+composer require "solophp/router:^4.3"
 ```
 
-**Requirements:** PHP 8.3 or later and Composer.
+Requires PHP 8.3 or later in the PHP 8 series and Composer. There are no runtime package dependencies.
 
-[Get started](/guide/quick-start) · [Runtime API](/api/router) · [Migration guide](/guide/migration-v4)
+[Get started](/guide/quick-start) · [Runtime API](/api/router) · [Migration guide](/guide/migration-v4) · [Performance](/guide/performance)

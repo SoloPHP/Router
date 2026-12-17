@@ -24,7 +24,7 @@ PHP router with a fluent route builder, immutable runtime routes, middleware met
 ## Installation
 
 ```bash
-composer require "solophp/router:^4.0"
+composer require "solophp/router:^4.3"
 ```
 
 Requires PHP 8.3 or later in the PHP 8 series and Composer. No runtime package dependencies. See [installation](https://solophp.github.io/Router/guide/installation) for setup and integration changes.
@@ -87,7 +87,7 @@ Microseconds per lookup in a table of 1,000 GET routes, with PHP 8.4 and OPcache
 | `/resourceN/{id}`, 405 | 0.43 | — | 4.38 | 2.30 |
 | `/{lang:[a-z]{2}}/resourceN/{id}`, match | 0.56 | — | 0.78 | 7.24 |
 
-Building 1,000 routes takes 1.3–3.1 ms; `RouteCache` loads a built router in about 2 µs. Generating a URL for a named route takes 0.2–0.6 µs. See the [methodology and all layouts](https://solophp.github.io/Router/guide/performance).
+Building 1,000 routes and resolving one request took 1.3–3.1 ms. Loading a warm `RouteCache` and resolving the same request took about 2 µs. Generating a URL for a named route takes 0.2–0.6 µs. See the [methodology and all layouts](https://solophp.github.io/Router/guide/performance).
 
 ## Documentation
 

@@ -250,6 +250,8 @@ final class RouteCacheTest extends TestCase
         yield 'long preamble' => ['<?php' . str_repeat(' ', 150) . 'return [];'];
         yield 'other versioned data' => ["<?php return ['format' => 2];"];
         yield 'plain text' => ['route definitions'];
+        yield 'one byte' => ['<'];
+        yield 'start of a PHP comment' => ['<?php /* '];
     }
 
     #[DataProvider('unrelatedFiles')]
@@ -318,6 +320,22 @@ final class RouteCacheTest extends TestCase
         }
     }
 
+    public function testSaveReportsAnUnrelatedFileEvenInAReadOnlyDirectory(): void
+    {
+        $file = $this->directory . '/config.php';
+        file_put_contents($file, '<?php return ["timezone" => "UTC"];');
+        chmod($this->directory, 0555);
+        try {
+            if (is_writable($this->directory)) {
+                $this->markTestSkipped('Requires a user without permission to write in a read-only directory');
+            }
+            $this->expectException(UnsafeRouteCacheException::class);
+            (new RouteCache($file))->save((new RouteCollector())->build());
+        } finally {
+            chmod($this->directory, 0755);
+        }
+    }
+
     public function testOpcacheServesACheckedCacheWithoutReadingTheFileAgain(): void
     {
         $output = $this->withOpcache(<<<'PHP'
@@ -345,6 +363,133 @@ final class RouteCacheTest extends TestCase
             PHP, ['opcache.validate_timestamps' => 1, 'opcache.revalidate_freq' => 0]);
 
         $this->assertSame('foreign refused, compiled, users', $output);
+    }
+
+    public static function includedClassFiles(): iterable
+    {
+        yield 'application class' => [<<<'PHP'
+            $file = "$dir/controller.php";
+            $cache = new RouteCache($file);
+            PHP];
+        yield 'class replacing a cleared cache' => [<<<'PHP'
+            $file = "$dir/cache.php";
+            $cache = new RouteCache($file);
+            $cache->save((new RouteCollector())->build());
+            $cache->load($fail);
+            $cache->clear();
+            PHP];
+        yield 'class replacing a checked cache by rename' => [<<<'PHP'
+            $file = "$dir/cache.php";
+            $cache = new RouteCache($file);
+            $cache->save((new RouteCollector())->build());
+            $cache->load($fail);
+            rename($file, "$file.old");
+            opcache_invalidate($file, true);
+            PHP];
+    }
+
+    #[DataProvider('includedClassFiles')]
+    public function testAlreadyLoadedClassInOpcacheCannotBeDeclaredAgain(string $setup): void
+    {
+        $output = $this->withOpcache($setup . "\n" . <<<'PHP'
+            file_put_contents($file, '<?php final class ExampleController {}');
+            require $file;
+            echo opcache_is_script_cached($file) ? 'compiled, ' : 'not compiled, ';
+            try {
+                $cache->load($fail);
+            } catch (Solo\Router\UnsafeRouteCacheException) {
+                echo 'refused';
+            }
+            PHP);
+
+        $this->assertSame('compiled, refused', $output);
+    }
+
+    public function testRewritingInPlaceCannotCauseASecondExecutionOfTheFile(): void
+    {
+        $output = $this->withOpcache(<<<'PHP'
+            $file = "$dir/cache.php";
+            $cache = new RouteCache($file);
+            $cache->load(static fn(RouteCollector $r) => $r->get('/users', 'original'));
+            $cache->load($fail);
+            $mtime = filemtime($file);
+
+            file_put_contents($file, '<?php final class ReplacementController {}');
+            touch($file, $mtime);
+            opcache_invalidate($file, true);
+            require $file;
+            echo opcache_is_script_cached($file) ? 'compiled, ' : 'not compiled, ';
+
+            echo $cache->load($fail)->resolve('GET', '/users')->route->handler;
+            try {
+                $cache->clear();
+            } catch (Solo\Router\UnsafeRouteCacheException) {
+                echo ', kept';
+            }
+            PHP, ['opcache.restrict_api' => $this->directory]);
+
+        $this->assertSame('compiled, original, kept', $output);
+    }
+
+    public function testAlternatingCachesStillLoadTheirOwnRouteTables(): void
+    {
+        $first = new RouteCache($this->directory . '/first.php');
+        $second = new RouteCache($this->directory . '/second.php');
+        $first->save($this->routes()->build());
+        $second->save((new RouteCollector())->build());
+
+        require $this->directory . '/first.php';
+        for ($i = 0; $i < 2; $i++) {
+            $this->assertInstanceOf(Matched::class, $first->load($this->failOnBuild(...))->resolve('GET', '/users/1'));
+            $this->assertSame([], $second->load($this->failOnBuild(...))->getRoutes());
+        }
+    }
+
+    public function testRepeatedLoadsKeepRuntimeRoutesSeparateAndSeeAnExplicitSave(): void
+    {
+        $output = $this->withOpcache(<<<'PHP'
+            $file = "$dir/cache.php";
+            $cache = new RouteCache($file);
+            $cache->load(static fn(RouteCollector $routes) => $routes->get('/users', 'first'));
+            $first = $cache->load($fail);
+            $route = $first->resolve('GET', '/users')->route;
+            $second = (new RouteCache($file))->load($fail);
+            $other = $second->resolve('GET', '/users')->route;
+            if ($first !== $second && $route !== $other && $route == $other) {
+                echo 'independent, ';
+            }
+
+            $replacement = new RouteCollector();
+            $replacement->get('/users', 'second');
+            $cache->save($replacement->build());
+            echo $cache->load($fail)->resolve('GET', '/users')->route->handler;
+            PHP, ['opcache.validate_timestamps' => 0]);
+
+        $this->assertSame('independent, second', $output);
+    }
+
+    public function testCompiledFileReplacedWithADirectoryIsNeverServed(): void
+    {
+        $output = $this->withOpcache(<<<'PHP'
+            $file = "$dir/cache.php";
+            $cache = new RouteCache($file);
+            $cache->load(static fn(RouteCollector $routes) => $routes->get('/users', 'stale'));
+            opcache_compile_file($file);
+            unlink($file);
+            mkdir($file);
+
+            try {
+                $cache->load(static function (): void {
+                    echo 'rebuilt, ';
+                });
+            } catch (RuntimeException $e) {
+                if ($e->getMessage() === "Cannot write the route cache file $file" && is_dir($file)) {
+                    echo 'directory kept';
+                }
+            }
+            PHP, ['opcache.validate_timestamps' => 0]);
+
+        $this->assertSame('rebuilt, directory kept', $output);
     }
 
     public function testOpcacheApiAllowedByRestrictApiInvalidatesARebuiltCache(): void
@@ -402,13 +547,36 @@ final class RouteCacheTest extends TestCase
         $this->assertSame('built, kept', $output);
     }
 
+    public function testEveryLoadBypassesAnUnreadableCompiledCache(): void
+    {
+        $output = $this->withOpcache(<<<'PHP'
+            $file = "$dir/cache.php";
+            $cache = new RouteCache($file);
+            $cache->load(static fn(RouteCollector $routes) => $routes->get('/users', 'cached'));
+            opcache_compile_file($file);
+            chmod($file, 0200);
+            if (is_readable($file)) {
+                exit('skip');
+            }
+            echo opcache_is_script_cached($file) ? 'compiled' : 'not compiled';
+            for ($i = 0; $i < 2; $i++) {
+                $router = $cache->load(static fn(RouteCollector $routes) => $routes->get('/users', 'built'));
+                echo ', ', $router->resolve('GET', '/users')->route->handler;
+            }
+            chmod($file, 0600);
+            echo ', ', $cache->load($fail)->resolve('GET', '/users')->route->handler;
+            PHP, ['opcache.validate_timestamps' => 0]);
+
+        $this->assertSame('compiled, built, built, cached', $output);
+    }
+
     /**
      * Runs $code in a PHP process with OPcache enabled, which cannot be done at run time.
      * The code sees $dir, the test directory, and $fail, a route definition that must not run.
      *
      * @param array<string, int|string> $ini
      */
-    private function withOpcache(string $code, array $ini): string
+    private function withOpcache(string $code, array $ini = []): string
     {
         $script = $this->directory . '/child-' . bin2hex(random_bytes(4)) . '.php';
         file_put_contents($script, <<<PHP

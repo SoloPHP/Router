@@ -1,6 +1,6 @@
 # Route Cache
 
-Building a router validates every route and compiles its patterns. Without a cache, a PHP-FPM application does this on every request: about 0.1–0.3 ms for 100 routes and 1.3–3.1 ms for 1,000. `RouteCache` keeps the built router in a PHP file that OPcache holds in memory, so a request loads it in about 2 µs, without registering or building any route. See [performance measurements](/guide/performance#building).
+Building a router validates every route and compiles its patterns. Without a cache, a PHP-FPM application does this on every request. In the [benchmarks](/guide/performance#building), building the router and resolving one request took 0.1–0.3 ms for 100 routes and 1.3–3.1 ms for 1,000. `RouteCache` keeps the built router in a PHP file that OPcache holds in memory. Loading the warm cache and resolving the same request took about 2 µs.
 
 ```php
 use Solo\Router\RouteCache;
@@ -34,7 +34,9 @@ An incompatible Solo Router export is rebuilt automatically. A new cache file st
 
 Use a dedicated path. Before replacing or deleting a file, and before including a file that OPcache does not hold yet, `RouteCache` checks its header. An unrecognized file, such as a PHP file containing route definitions, raises `Solo\Router\UnsafeRouteCacheException` and stays in place. If a damaged cache has lost its header, verify the path and remove the file manually.
 
-The header check catches configuration mistakes, not attacks: a recognized cache is executed as PHP, so use a trusted directory. Once OPcache holds a checked file, `load()` includes it without reading it again, so a warm load costs about the same as without it. A PHP file that OPcache already holds because the application runs it, such as one of its own classes, is also included without the check, but it is never replaced or deleted.
+Use a trusted directory. On the first load in a request, `load()` uses a readable script in OPcache without reopening the file for a header check. A script compiled by another request can still run if you point the cache at it. If the application has already included the file, `include_once` prevents a second execution until the header is checked.
+
+Each `load()` returns a separate router with its own route instances. Within a request, repeated loads can clone the last router restored from a checked file while OPcache holds the script and the absolute path, inode and modification time match. The clones share the compiled tables. Rewriting a file in place with the same timestamp can leave the previous routes visible for that request. Use `save()` or `clear()` to update the cache. Both check the actual file and discard the remembered router.
 
 If the process cannot read an existing file, `load()` builds the router in memory on every call. `save()` and `clear()` throw `RuntimeException` because they cannot check the file. When warming the cache on deploy, run the command as the PHP worker user or give that user read access to the file.
 

@@ -50,7 +50,11 @@ foreach (listOption($options, 'layouts', ['separate', 'tenant', 'locale']) as $l
 printf("| Layout | Routes | %s |\n", implode(' | ', $libraries));
 printf("|---|---:|%s\n", str_repeat('---:|', count($libraries)));
 foreach ($results as $row) {
-    $cells = array_map(static fn(string $l) => $row[$l] === null ? '—' : number_format($row[$l], 3), $libraries);
+    $cells = [];
+    foreach ($libraries as $library) {
+        $precision = $library === 'solo-cached' ? 4 : 3;
+        $cells[] = $row[$library] === null ? '—' : number_format($row[$library], $precision);
+    }
     printf("| %s | %d | %s |\n", $row['layout'], $row['routes'], implode(' | ', $cells));
 }
 

@@ -1,5 +1,5 @@
 {
-    "recorded_at_utc": "2026-12-17T13:44:49+00:00",
+    "recorded_at_utc": "2026-12-17T16:22:14+00:00",
     "unit": "milliseconds per registration, build and one lookup, median",
     "solo_source": "/app/src",
     "environment": {
@@ -15,56 +15,56 @@
         {
             "layout": "separate",
             "routes": 100,
-            "solo": 0.1158,
-            "solo-cached": 0.0017,
-            "leaf": 0.1147,
-            "symfony": 0.6199,
-            "slim": 0.1883
+            "solo": 0.1167,
+            "solo-cached": 0.0014,
+            "leaf": 0.1132,
+            "symfony": 0.6184,
+            "slim": 0.1829
         },
         {
             "layout": "separate",
             "routes": 1000,
-            "solo": 1.2964,
+            "solo": 1.2804,
             "solo-cached": 0.0018,
-            "leaf": 1.1717,
-            "symfony": 10.0254,
-            "slim": 10.3476
+            "leaf": 1.2134,
+            "symfony": 9.8059,
+            "slim": 10.5915
         },
         {
             "layout": "tenant",
             "routes": 100,
-            "solo": 0.2165,
-            "solo-cached": 0.0017,
+            "solo": 0.2216,
+            "solo-cached": 0.0016,
             "leaf": null,
-            "symfony": 0.9983,
-            "slim": 0.1402
+            "symfony": 1.0292,
+            "slim": 0.1407
         },
         {
             "layout": "tenant",
             "routes": 1000,
-            "solo": 2.462,
+            "solo": 2.5238,
             "solo-cached": 0.002,
             "leaf": null,
-            "symfony": 11.398,
-            "slim": 1.4885
+            "symfony": 11.275,
+            "slim": 1.4771
         },
         {
             "layout": "locale",
             "routes": 100,
-            "solo": 0.29,
-            "solo-cached": 0.0017,
+            "solo": 0.2845,
+            "solo-cached": 0.0016,
             "leaf": null,
-            "symfony": 1.0131,
-            "slim": 0.1433
+            "symfony": 1.0095,
+            "slim": 0.145
         },
         {
             "layout": "locale",
             "routes": 1000,
-            "solo": 3.086,
-            "solo-cached": 0.002,
+            "solo": 3.1292,
+            "solo-cached": 0.0019,
             "leaf": null,
-            "symfony": 11.571,
-            "slim": 1.5336
+            "symfony": 11.6407,
+            "slim": 1.5654
         }
     ]
 }

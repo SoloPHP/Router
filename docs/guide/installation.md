@@ -9,13 +9,13 @@ Projects on PHP 8.1 or 8.2 can stay on version 3.5.
 
 ## Composer
 
-Install Solo Router 4:
+Install Solo Router 4.3 with Composer.
 
 ```bash
-composer require "solophp/router:^4.0"
+composer require "solophp/router:^4.3"
 ```
 
-These pages document version 4.2.0. When upgrading an existing application, follow the [v3 to v4 migration guide](/guide/migration-v4).
+These pages document version 4.3.0. If you use [route caching](/features/caching), you can keep existing 4.2 cache files. For upgrades from v3, follow the [migration guide](/guide/migration-v4).
 
 ## Dependencies and integrations
 
